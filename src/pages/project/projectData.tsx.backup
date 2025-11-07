@@ -1,0 +1,1864 @@
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { ScrollArea } from '@/components/ui/scroll-area';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from '@/components/ui/dialog';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import AppLayout from '@/layouts/app-layout';
+import { type BreadcrumbItem } from '@/types';
+import { Head } from '@inertiajs/react';
+import { AlertCircle, CheckCircle2, Clock, MessageSquare, Plus, Upload, Settings, Flag, Filter, MoreVertical, Heart, MessageCircle, ChevronDown, ChevronRight, LayoutDashboard } from 'lucide-react';
+import { useState, useEffect } from 'react';
+
+
+interface Project {
+    id: number;
+    title: string;
+    status: 'Unqualified' | 'Under Progress' | 'Win' | 'Lost' | 'Archived';
+    client: {
+        name: string;
+        email: string;
+        phone: string;
+        address: string;
+    };
+    description: string;
+    type: string;
+    startDate: string;
+    endDate: string;
+    customRequests?: string;
+    customFields?: Array<{ label: string; value: string }>;
+    clientCustomFields?: Array<{ label: string; value: string }>;
+    tasks: Array<{
+        id: number;
+        title: string;
+        status: string;
+        assignee?: string;
+    }>;
+    addedCustomFields?: Array<{ label: string; value: string }>;
+}
+
+interface Activity {
+    id: number;
+    type: 'email' | 'completion' | 'update' | 'schedule';
+    title: string;
+    user: string;
+    task?: string;
+    timestamp: string;
+}
+
+// Mock data for demonstration
+const mockProjects: Project[] = [
+    {
+        id: 1,
+        title: 'Modern Hamptons Kitchen',
+        status: 'Under Progress',
+        client: {
+            name: 'John Smith',
+            email: 'john.smith@example.com',
+            phone: '+61 432 123 456',
+            address: '123 Main St, Sydney NSW',
+        },
+        description: 'Modern Hamptons style kitchen renovation with custom cabinetry, stone countertops, and high-end appliances.',
+        type: 'Kitchen Remodel',
+        startDate: '2023-04-15',
+        endDate: '2023-06-30',
+        customRequests: 'White shaker cabinets, marble countertops, and brass fixtures. Wants a large island with seating for 4.',
+        customFields: [{ label: 'Custom Note', value: '-' }],
+        clientCustomFields: [{ label: 'Preferred Contact Method', value: 'Email' }],
+        tasks: [
+            { id: 1, title: 'Site measurement', status: 'Completed', assignee: 'Jane Smith' },
+            { id: 2, title: 'Initial client consultation', status: 'Completed', assignee: 'John Doe' },
+            { id: 3, title: 'Prepare quote', status: 'In Progress', assignee: 'John Smith' },
+        ],
+        // addedCustomFields: [{ label: 'Budget', value: '$50,000' }, { label: 'Timeline', value: '6 months' }],
+    },
+    // ... existing mock projects ...
+];
+
+const mockActivities: Activity[] = [
+    {
+        id: 1,
+        type: 'email',
+        title: 'Sent quote confirmation email',
+        user: 'Jane Smith',
+        task: 'Site measurement',
+        timestamp: '28/4/2023, 10:30:00 am',
+    },
+    {
+        id: 2,
+        type: 'completion',
+        title: 'Completed initial consultation',
+        user: 'John Doe',
+        task: 'Initial client consultation',
+        timestamp: '30/4/2023, 3:45:00 pm',
+    },
+    {
+        id: 3,
+        type: 'update',
+        title: 'Client requested changes to design',
+        user: 'John Smith',
+        task: 'Prepare quote',
+        timestamp: '2/5/2023, 9:15:00 am',
+    },
+    {
+        id: 4,
+        type: 'schedule',
+        title: 'Scheduled follow-up meeting',
+        user: 'John Doe',
+        task: 'Prepare quote',
+        timestamp: '5/5/2023, 11:05:00 am',
+    },
+];
+
+// Mock file data for demonstration
+const mockFiles = [
+  { name: 'Quote.pdf', size: '1.2 MB', date: '2023-06-01', folder: 'Documents', tasks: 'Prepare quote' },
+  { name: 'Design.png', size: '800 KB', date: '2023-06-02', folder: 'Designs', tasks: 'Site measurement' },
+  { name: 'Contract.docx', size: '200 KB', date: '2023-06-03', folder: 'Contracts', tasks: 'Initial client consultation' },
+];
+
+const ViewModeHeader = () => {
+    return (
+
+        <div className="mb-6">
+            <div className="mb-4 flex flex-wrap items-center gap-3">
+                {/* <Button variant="ghost" size="sm" className="rounded-md">
+                    <List className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-md">
+                    <LayoutDashboard className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-md">
+                    <History className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-md">
+                    <UserSquare2 className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-md">
+                    <Table2 className="h-4 w-4" />
+                </Button>
+                <Button variant="ghost" size="sm" className="rounded-md">
+                    <LayoutDashboard className="h-4 w-4" />
+                </Button> */}
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                <Input className="w-full sm:w-64" placeholder="Search..." />
+                <Button className="whitespace-nowrap">
+
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add Task
+                </Button>
+            </div>
+        </div>
+    );
+};
+
+const KanbanBoard = () => {
+    const columns = [
+        { id: 'unqualified', title: 'UNQUALIFIED', count: 3 },
+        { id: 'under_progress', title: 'UNDER PROGRESS', count: 3 },
+        { id: 'win', title: 'WIN', count: 3 },
+        { id: 'lost', title: 'LOST', count: 1 },
+        { id: 'archived', title: 'ARCHIVED', count: 0 },
+    ];
+
+    return (
+        <div className="overflow-x-auto">
+            <div className="grid min-w-[800px] grid-cols-5 gap-6">
+                {columns.map((column) => (
+                    <div key={column.id} className="flex flex-col">
+                        <div className="mb-3 flex items-center justify-between">
+                            <h3 className="text-sm font-semibold text-muted-foreground">
+                                {column.title} {column.count}
+                            </h3>
+                            <Button variant="ghost" size="sm" className="rounded-md">
+                                <Plus className="h-4 w-4" />
+                            </Button>
+                        </div>
+                        <Card className="flex-1 shadow-sm">
+                            <CardContent className="p-3">{/* Kanban cards will go here */}</CardContent>
+                        </Card>
+                    </div>
+                ))}
+            </div>
+        </div>
+    );
+};
+
+const priorities = [
+  { label: 'Low', color: 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300', icon: <Flag className="inline-block mr-1 text-green-500" size={16} /> },
+  { label: 'Normal', color: 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300', icon: <Flag className="inline-block mr-1 text-blue-500" size={16} /> },
+  { label: 'Urgent', color: 'bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-300', icon: <Flag className="inline-block mr-1 text-red-500" size={16} /> },
+];
+const statusOptions = [
+  { label: 'To Do', value: 'to do' },
+  { label: 'Progress', value: 'progress' },
+  { label: 'Complete', value: 'complete' },
+  { label: 'Archive', value: 'archive' },
+];
+
+const ProjectDetails = ({ project, onEditCustomFields }: { project: Project, onEditCustomFields: () => void }) => {
+    // Use only addedCustomFields (from modal/global modal)
+    const [projectCustomFields, setProjectCustomFields] = useState<Array<{ label: string; value: string }>>(
+        project.addedCustomFields || []
+    );
+    const [customFieldInputs, setCustomFieldInputs] = useState<{ [label: string]: string }>(
+      Object.fromEntries((project.addedCustomFields || []).map(f => [f.label, f.value]))
+    );
+    const [clientCustomFields, setClientCustomFields] = useState<Array<{ label: string; value: string }>>(
+        project.clientCustomFields || []
+    );
+    const [clientCustomFieldInputs, setClientCustomFieldInputs] = useState<{ [label: string]: string }>(
+      Object.fromEntries((project.clientCustomFields || []).map(f => [f.label, f.value]))
+    );
+    const [status] = useState(project.status);
+    const [assignee] = useState(project.tasks[0]?.assignee || 'Unassigned');
+    const [startDate] = useState(project.startDate);
+    const [dueDate] = useState(project.endDate || '');
+    const [priority] = useState('Urgent'); // Replace with project.priority if available
+    const [tags] = useState(['deck', 'patio']); // Replace with project.tags if available
+    const [description, setDescription] = useState(project.description);
+    const [newProjectField, setNewProjectField] = useState({ label: '', value: '' });
+    const [newClientField, setNewClientField] = useState({ label: '', value: '' });
+    const [tempProjectFields, setTempProjectFields] = useState<Array<{ label: string; value: string }>>([]);
+    const [tempClientFields, setTempClientFields] = useState<Array<{ label: string; value: string }>>([]);
+    const [projectDialogOpen, setProjectDialogOpen] = useState(false);
+    const [clientDialogOpen, setClientDialogOpen] = useState(false);
+    const [showSuccessNotification, setShowSuccessNotification] = useState(false);
+    const [successMessage, setSuccessMessage] = useState('');
+
+    // Add state for edit modal and editable fields
+    const [editModalOpen, setEditModalOpen] = useState(false);
+    const [editableProject, setEditableProject] = useState<Project>(project);
+    const [currentProject, setCurrentProject] = useState<Project>(project);
+
+    // Add state for custom fields edit modal
+    const [customFieldsEditModalOpen, setCustomFieldsEditModalOpen] = useState(false);
+    const [editableCustomFields, setEditableCustomFields] = useState<Array<{ label: string; value: string }>>(
+        project.addedCustomFields || []
+    );
+    const [editableClientCustomFields, setEditableClientCustomFields] = useState<Array<{ label: string; value: string }>>(
+        project.clientCustomFields || []
+    );
+
+    // Open modal and prefill with current project
+    const handleEditClick = () => {
+      setEditableProject(currentProject);
+      setEditModalOpen(true);
+    };
+
+    const handleEditChange = (field: keyof Project, value: any) => {
+      setEditableProject(prev => ({ ...prev, [field]: value }));
+    };
+
+    const handleEditSave = () => {
+      setCurrentProject(editableProject);
+      setEditModalOpen(false);
+    };
+
+    // Custom fields edit handlers
+    const handleCustomFieldsEditClick = () => {
+      setEditableCustomFields(projectCustomFields);
+      setEditableClientCustomFields(clientCustomFields);
+      setCustomFieldsEditModalOpen(true);
+    };
+
+    const handleCustomFieldsEditSave = () => {
+      setProjectCustomFields(editableCustomFields);
+      setClientCustomFields(editableClientCustomFields);
+      setCustomFieldsEditModalOpen(false);
+    };
+
+    const handleCustomFieldChange = (index: number, field: 'label' | 'value', value: string) => {
+      setEditableCustomFields(prev => 
+        prev.map((item, i) => 
+          i === index ? { ...item, [field]: value } : item
+        )
+      );
+    };
+
+    const handleClientCustomFieldChange = (index: number, field: 'label' | 'value', value: string) => {
+      setEditableClientCustomFields(prev => 
+        prev.map((item, i) => 
+          i === index ? { ...item, [field]: value } : item
+        )
+      );
+    };
+
+    const addNewCustomField = () => {
+      setEditableCustomFields(prev => [...prev, { label: '', value: '' }]);
+    };
+
+    const addNewClientCustomField = () => {
+      setEditableClientCustomFields(prev => [...prev, { label: '', value: '' }]);
+    };
+
+    const removeCustomField = (index: number) => {
+      setEditableCustomFields(prev => prev.filter((_, i) => i !== index));
+    };
+
+    const removeClientCustomField = (index: number) => {
+      setEditableClientCustomFields(prev => prev.filter((_, i) => i !== index));
+    };
+
+    // Sync with prop changes (e.g. after global custom fields are added)
+    useEffect(() => {
+        setProjectCustomFields(project.addedCustomFields || []);
+        setCustomFieldInputs(Object.fromEntries((project.addedCustomFields || []).map(f => [f.label, f.value])));
+        setCurrentProject(project);
+    }, [project.addedCustomFields, project]);
+
+    // Check for custom fields in URL parameters on component mount
+    useEffect(() => {
+        const urlParams = new URLSearchParams(window.location.search);
+        const customFieldsParam = urlParams.get('customFields');
+        const projectIdParam = urlParams.get('projectId');
+        
+        if (customFieldsParam && projectIdParam && parseInt(projectIdParam) === project.id) {
+            try {
+                const newFields = JSON.parse(decodeURIComponent(customFieldsParam));
+                if (Array.isArray(newFields)) {
+                    // Add new fields to project-specific fields only
+                    const updatedFields = [...projectCustomFields, ...newFields];
+                    setProjectCustomFields(updatedFields);
+                    
+                    // Update inputs
+                    const newInputs = { ...customFieldInputs };
+                    newFields.forEach((field: { label: string; value: string }) => {
+                        newInputs[field.label] = field.value;
+                    });
+                    setCustomFieldInputs(newInputs);
+                    
+                    // Clear URL parameters
+                    const newUrl = window.location.pathname;
+                    window.history.replaceState({}, '', newUrl);
+                    
+                    // Show success notification
+                    setSuccessMessage(`Successfully added ${newFields.length} custom field${newFields.length > 1 ? 's' : ''} to project!`);
+                    setShowSuccessNotification(true);
+                    
+                    // Hide notification after 5 seconds
+                    setTimeout(() => {
+                        setShowSuccessNotification(false);
+                    }, 5000);
+                }
+            } catch (error) {
+                console.error('Error parsing custom fields from URL:', error);
+            }
+        }
+    }, [project.id, projectCustomFields, customFieldInputs]);
+
+    const addProjectCustomField = () => {
+        if (newProjectField.label && newProjectField.value) {
+            // Add to project-specific fields only
+            const updatedFields = [...projectCustomFields, newProjectField];
+            setProjectCustomFields(updatedFields);
+            setCustomFieldInputs({ ...customFieldInputs, [newProjectField.label]: newProjectField.value });
+            setNewProjectField({ label: '', value: '' });
+        }
+    };
+
+    const addTempProjectField = () => {
+        if (newProjectField.label && newProjectField.value) {
+            setTempProjectFields([...tempProjectFields, newProjectField]);
+            setNewProjectField({ label: '', value: '' });
+        }
+    };
+
+    const removeTempProjectField = (index: number) => {
+        setTempProjectFields(tempProjectFields.filter((_, i) => i !== index));
+    };
+
+    const saveAllProjectFields = () => {
+        const allFields = [...tempProjectFields];
+        
+        // Add to project-specific fields only
+        const updatedFields = [...projectCustomFields, ...allFields];
+        setProjectCustomFields(updatedFields);
+        
+        const newInputs = { ...customFieldInputs };
+        allFields.forEach(field => {
+            newInputs[field.label] = field.value;
+        });
+        setCustomFieldInputs(newInputs);
+        setTempProjectFields([]);
+        setProjectDialogOpen(false);
+    };
+
+    const addClientCustomField = () => {
+        if (newClientField.label && newClientField.value) {
+            // Add to project-specific client fields only
+            const updatedFields = [...clientCustomFields, newClientField];
+            setClientCustomFields(updatedFields);
+            setClientCustomFieldInputs({ ...clientCustomFieldInputs, [newClientField.label]: newClientField.value });
+            setNewClientField({ label: '', value: '' });
+        }
+    };
+
+    const addTempClientField = () => {
+        if (newClientField.label && newClientField.value) {
+            setTempClientFields([...tempClientFields, newClientField]);
+            setNewClientField({ label: '', value: '' });
+        }
+    };
+
+    const removeTempClientField = (index: number) => {
+        setTempClientFields(tempClientFields.filter((_, i) => i !== index));
+    };
+
+    const saveAllClientFields = () => {
+        const allFields = [...tempClientFields];
+        
+        // Add to project-specific client fields only
+        const updatedFields = [...clientCustomFields, ...allFields];
+        setClientCustomFields(updatedFields);
+        
+        const newInputs = { ...clientCustomFieldInputs };
+        allFields.forEach(field => {
+            newInputs[field.label] = field.value;
+        });
+        setClientCustomFieldInputs(newInputs);
+        setTempClientFields([]);
+        setClientDialogOpen(false);
+    };
+
+    // Priority badge logic
+    const priorityBadge = (
+      <Badge className="bg-red-100 text-red-800 dark:bg-red-900/20 dark:text-red-300 flex items-center gap-1">
+        <Flag className="inline-block mr-1 text-red-500" size={16} /> Urgent
+      </Badge>
+    );
+
+    return (
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        {/* Success Notification */}
+        {showSuccessNotification && (
+          <div className="col-span-1 md:col-span-2">
+            <div className="bg-green-50 border border-green-200 rounded-lg p-4 mb-4">
+              <div className="flex items-center">
+                <CheckCircle2 className="h-5 w-5 text-green-500 mr-2" />
+                <span className="text-green-800 font-medium">{successMessage}</span>
+              </div>
+            </div>
+          </div>
+        )}
+        
+        {/* Card 1 (Left) */}
+            <Card className="shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle>{currentProject.title}</CardTitle>
+            <Button variant="outline" size="sm" onClick={handleEditClick}>
+              <Settings className="mr-2 h-4 w-4" />
+              Edit
+            </Button>
+          </CardHeader>
+
+          <CardContent className="space-y-4">
+            {/* Status */}
+            <div className="flex items-center gap-2">
+              <span className="font-medium">Status:</span>
+              <Badge className="bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300">
+                {status}
+              </Badge>
+                    </div>
+            {/* Assignee */}
+                    <div>
+              <span className="font-medium">Assignee:</span>
+              <span className="ml-2 text-muted-foreground">{currentProject.tasks[0]?.assignee || 'Unassigned'}</span>
+                    </div>
+            {/* Dates */}
+            <div className="flex flex-col sm:flex-row gap-2">
+                        <div>
+                <span className="font-medium">Start:</span> <span className="ml-2 text-muted-foreground">{startDate}</span>
+                        </div>
+                        <div>
+                <span className="font-medium">Due:</span> <span className="ml-2 text-muted-foreground">{dueDate}</span>
+                        </div>
+                    </div>
+            {/* Priority */}
+            <div className="flex items-center gap-2">
+              <span className="font-medium">Priority:</span>
+              {priorityBadge}
+            </div>
+            {/* Module Link */}
+                    <div>
+              <span className="font-medium">Module Link:</span> <a href="/design-studio" className="text-blue-600 underline ml-2">/design-studio</a>
+                    </div>
+            {/* Address */}
+                        <div>
+              <span className="font-medium">Address:</span> <span className="ml-2 text-muted-foreground">{currentProject.client.address}</span>
+                                </div>
+            {/* Tags */}
+            <div>
+              <span className="font-medium">Tags:</span>
+              <div className="inline-flex gap-2 ml-2">
+                {tags.map(tag => (
+                  <Badge key={tag} variant="outline">{tag}</Badge>
+                            ))}
+                        </div>
+            </div>
+            {/* Relationships */}
+            <div>
+              <span className="font-medium">Relationships:</span> <span className="ml-2 text-muted-foreground">(empty)</span>
+            </div>
+            {/* Description */}
+                          <div>
+                <span className="font-medium">Description:</span>
+                <Textarea className="mt-1 w-full" value={currentProject.description} readOnly placeholder="write your note here" />
+              </div>
+            {/* Custom Fields Table (no header) */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-medium">Custom Fields</span>
+                <Dialog open={projectDialogOpen} onOpenChange={setProjectDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Plus className="mr-2 h-4 w-4" />
+                      Add Fields
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="bg-card dark:bg-card max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Add Custom Project Fields</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor="project-field-label">Field Label</Label>
+                          <Input
+                            id="project-field-label"
+                            placeholder="e.g., Budget, Timeline, Special Requirements"
+                            value={newProjectField.label}
+                            onChange={(e) => setNewProjectField({ ...newProjectField, label: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="project-field-value">Field Value</Label>
+                          <Input
+                            id="project-field-value"
+                            placeholder="Enter the value for this field"
+                            value={newProjectField.value}
+                            onChange={(e) => setNewProjectField({ ...newProjectField, value: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="flex gap-2">
+                        <Button onClick={addTempProjectField} variant="outline" className="flex-1">
+                          Add to List
+                        </Button>
+                        <Button onClick={addProjectCustomField} variant="outline" className="flex-1">
+                          Add Single Field
+                        </Button>
+                      </div>
+
+                      {/* Temporary fields list */}
+                      {tempProjectFields.length > 0 && (
+                        <div className="space-y-2">
+                          <Label>Fields to be added:</Label>
+                          <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-2">
+                            {tempProjectFields.map((field, index) => (
+                              <div key={index} className="flex items-center justify-between bg-muted p-2 rounded">
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium">{field.label}</div>
+                                  <div className="text-xs text-muted-foreground">{field.value}</div>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => removeTempProjectField(index)}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  ×
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                          <Button onClick={saveAllProjectFields} className="w-full">
+                            Save All Fields ({tempProjectFields.length})
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
+              {projectCustomFields.length > 0 ? (
+                <table className="w-full border text-sm">
+                  <tbody>
+                    {projectCustomFields.map((field, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2 w-1/2">
+                          <div className="flex items-center space-x-1 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800">
+                              <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{field.label}:</span>
+                              <span className="text-xs text-blue-600 dark:text-blue-400">{field.value}</span>
+                          </div>
+                        </td>
+                        <td className="p-2 w-1/2">
+                          <Input
+                            value={customFieldInputs[field.label] || ''}
+                            onChange={e => setCustomFieldInputs({ ...customFieldInputs, [field.label]: e.target.value })}
+                            placeholder={field.label}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="text-center py-4 text-muted-foreground text-sm">
+                  No custom fields added yet. Click "Add Fields" to add custom fields.
+                </div>
+              )}
+            </div>
+                </CardContent>
+            </Card>
+        {/* Card 2 (Right) */}
+            <Card className="shadow-sm">
+          <CardHeader className="flex flex-row items-center justify-between pb-3">
+            <CardTitle>Documentation Generation</CardTitle>
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={onEditCustomFields}>
+                <Settings className="mr-2 h-4 w-4" />
+                Edit
+              </Button>
+              <Dialog>
+                <DialogTrigger asChild>
+                  <Button variant="outline" size="sm">
+                    <Plus className="mr-2 h-4 w-4" />
+                    Add
+                  </Button>
+                </DialogTrigger>
+                <DialogContent className="bg-card dark:bg-card max-w-2xl">
+                  <DialogHeader>
+                    <DialogTitle>Add Custom Client Fields</DialogTitle>
+                  </DialogHeader>
+                  <div className="space-y-4">
+                    <div className="grid grid-cols-2 gap-4">
+                      <div>
+                        <Label htmlFor="client-field-label">Field Label</Label>
+                        <Input
+                          id="client-field-label"
+                          placeholder="e.g., Preferred Contact Method, Company, Notes"
+                          value={newClientField.label}
+                          onChange={(e) => setNewClientField({ ...newClientField, label: e.target.value })}
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor="client-field-value">Field Value</Label>
+                        <Input
+                          id="client-field-value"
+                          placeholder="Enter the value for this field"
+                          value={newClientField.value}
+                          onChange={(e) => setNewClientField({ ...newClientField, value: e.target.value })}
+                        />
+                      </div>
+                    </div>
+                    
+                    <div className="flex gap-2">
+                      <Button onClick={addTempClientField} variant="outline" className="flex-1">
+                        Add to List
+                      </Button>
+                      <Button onClick={addClientCustomField} variant="outline" className="flex-1">
+                        Add Single Field
+                      </Button>
+                    </div>
+
+                    {/* Temporary fields list */}
+                    {tempClientFields.length > 0 && (
+                      <div className="space-y-2">
+                        <Label>Fields to be added:</Label>
+                        <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-2">
+                          {tempClientFields.map((field, index) => (
+                            <div key={index} className="flex items-center justify-between bg-muted p-2 rounded">
+                              <div className="flex-1">
+                                <div className="text-sm font-medium">{field.label}</div>
+                                <div className="text-xs text-muted-foreground">{field.value}</div>
+                              </div>
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => removeTempClientField(index)}
+                                className="h-6 w-6 p-0"
+                              >
+                                ×
+                              </Button>
+                            </div>
+                          ))}
+                        </div>
+                        <Button onClick={saveAllClientFields} className="w-full">
+                          Save All Fields ({tempClientFields.length})
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                </DialogContent>
+              </Dialog>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-4">
+            <div>
+              <span className="font-medium">Quote Generate:</span> <span className="ml-2 text-muted-foreground">(Add details or link to quote generation)</span>
+            </div>
+            <div>
+              <span className="font-medium">Contract:</span> <span className="ml-2 text-muted-foreground">(Add contract details or file)</span>
+            </div>
+            <div>
+              <span className="font-medium">Variation:</span> <span className="ml-2 text-muted-foreground">(Add variation details)</span>
+                    </div>
+            <div className="font-bold mt-4 mb-2">Request Service</div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    <div>
+                <span className="font-medium">Plan:</span> <span className="ml-2 text-muted-foreground">(empty)</span>
+                    </div>
+                    <div>
+                <span className="font-medium">Soil Report:</span> <span className="ml-2 text-muted-foreground">(empty)</span>
+                    </div>
+                    <div>
+                <span className="font-medium">BAL Certificate:</span> <span className="ml-2 text-muted-foreground">(empty)</span>
+                    </div>
+                    <div>
+                <span className="font-medium">Engineering:</span> <span className="ml-2 text-muted-foreground">(empty)</span>
+              </div>
+                    </div>
+            {/* Custom Fields Table for right card (no header) */}
+
+              <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="font-medium">Custom Fields</span>
+                <Dialog open={clientDialogOpen} onOpenChange={setClientDialogOpen}>
+                  <DialogTrigger asChild>
+                    <Button variant="outline" size="sm">
+                      <Plus className="mr-2 h-4 w-4" />
+                      Add Fields
+                    </Button>
+                  </DialogTrigger>
+                  <DialogContent className="bg-card dark:bg-card max-w-2xl">
+                    <DialogHeader>
+                      <DialogTitle>Add Custom Client Fields</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4">
+                        <div>
+                          <Label htmlFor="client-field-label">Field Label</Label>
+                          <Input
+                            id="client-field-label"
+                            placeholder="e.g., Preferred Contact Method, Company, Notes"
+                            value={newClientField.label}
+                            onChange={(e) => setNewClientField({ ...newClientField, label: e.target.value })}
+                          />
+                        </div>
+                        <div>
+                          <Label htmlFor="client-field-value">Field Value</Label>
+                          <Input
+                            id="client-field-value"
+                            placeholder="Enter the value for this field"
+                            value={newClientField.value}
+                            onChange={(e) => setNewClientField({ ...newClientField, value: e.target.value })}
+                          />
+                        </div>
+                      </div>
+                      
+                      <div className="flex gap-2">
+                        <Button onClick={addTempClientField} variant="outline" className="flex-1">
+                          Add to List
+                        </Button>
+                        <Button onClick={addClientCustomField} variant="outline" className="flex-1">
+                          Add Single Field
+                        </Button>
+                      </div>
+
+                      {/* Temporary fields list */}
+                      {tempClientFields.length > 0 && (
+                        <div className="space-y-2">
+                          <Label>Fields to be added:</Label>
+                          <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-2">
+                            {tempClientFields.map((field, index) => (
+                              <div key={index} className="flex items-center justify-between bg-muted p-2 rounded">
+                                <div className="flex-1">
+                                  <div className="text-sm font-medium">{field.label}</div>
+                                  <div className="text-xs text-muted-foreground">{field.value}</div>
+                                </div>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  onClick={() => removeTempClientField(index)}
+                                  className="h-6 w-6 p-0"
+                                >
+                                  ×
+                                </Button>
+                              </div>
+                            ))}
+                          </div>
+                          <Button onClick={saveAllClientFields} className="w-full">
+                            Save All Fields ({tempClientFields.length})
+                          </Button>
+                        </div>
+                      )}
+                    </div>
+                  </DialogContent>
+                </Dialog>
+              </div>
+              {clientCustomFields.length > 0 ? (
+                <table className="w-full border text-sm">
+                  <tbody>
+                    {clientCustomFields.map((field, idx) => (
+                      <tr key={idx}>
+                        <td className="p-2 w-1/2">
+                          <div className="flex items-center space-x-1 bg-blue-50 dark:bg-blue-900/20 px-2 py-1 rounded-md border border-blue-200 dark:border-blue-800">
+                              <span className="text-xs font-medium text-blue-700 dark:text-blue-300">{field.label}:</span>
+                              <span className="text-xs text-blue-600 dark:text-blue-400">{field.value}</span>
+                          </div>
+                        </td>
+                        <td className="p-2 w-1/2">
+                          <Input
+                            value={clientCustomFieldInputs[field.label] || ''}
+                            onChange={e => setClientCustomFieldInputs({ ...clientCustomFieldInputs, [field.label]: e.target.value })}
+                            placeholder={field.label}
+                          />
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              ) : (
+                <div className="text-center py-4 text-muted-foreground text-sm">
+                  No custom fields added yet. Click "Add Fields" to add custom fields.
+                </div>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* Edit Project Details Modal */}
+        <Dialog open={editModalOpen} onOpenChange={setEditModalOpen}>
+          <DialogContent className="bg-card dark:bg-card max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Edit Project Details</DialogTitle>
+            </DialogHeader>
+            <div className="space-y-4">
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="edit-title">Title</Label>
+                  <Input
+                    id="edit-title"
+                    value={editableProject.title}
+                    onChange={e => handleEditChange('title', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-type">Type</Label>
+                  <Input
+                    id="edit-type"
+                    value={editableProject.type}
+                    onChange={e => handleEditChange('type', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-start">Start Date</Label>
+                  <Input
+                    id="edit-start"
+                    type="date"
+                    value={editableProject.startDate}
+                    onChange={e => handleEditChange('startDate', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-end">End Date</Label>
+                  <Input
+                    id="edit-end"
+                    type="date"
+                    value={editableProject.endDate || ''}
+                    onChange={e => handleEditChange('endDate', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-status">Status</Label>
+                  <Input
+                    id="edit-status"
+                    value={editableProject.status}
+                    onChange={e => handleEditChange('status', e.target.value)}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-client-name">Client Name</Label>
+                  <Input
+                    id="edit-client-name"
+                    value={editableProject.client.name}
+                    onChange={e => handleEditChange('client', { ...editableProject.client, name: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-client-email">Client Email</Label>
+                  <Input
+                    id="edit-client-email"
+                    type="email"
+                    value={editableProject.client.email}
+                    onChange={e => handleEditChange('client', { ...editableProject.client, email: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-client-phone">Client Phone</Label>
+                  <Input
+                    id="edit-client-phone"
+                    value={editableProject.client.phone}
+                    onChange={e => handleEditChange('client', { ...editableProject.client, phone: e.target.value })}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="edit-client-address">Client Address</Label>
+                  <Input
+                    id="edit-client-address"
+                    value={editableProject.client.address}
+                    onChange={e => handleEditChange('client', { ...editableProject.client, address: e.target.value })}
+                  />
+                </div>
+              </div>
+              <div>
+                <Label htmlFor="edit-description">Description</Label>
+                <Textarea
+                  id="edit-description"
+                  value={editableProject.description}
+                  onChange={e => handleEditChange('description', e.target.value)}
+                  rows={4}
+                />
+              </div>
+              <div>
+                <Label htmlFor="edit-custom-requests">Custom Requests</Label>
+                <Textarea
+                  id="edit-custom-requests"
+                  value={editableProject.customRequests || ''}
+                  onChange={e => handleEditChange('customRequests', e.target.value)}
+                  rows={3}
+                />
+              </div>
+            </div>
+            <DialogFooter>
+              <Button variant="outline" onClick={() => setEditModalOpen(false)}>
+                Cancel
+              </Button>
+              <Button onClick={handleEditSave}>
+                Save Changes
+              </Button>
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      </div>
+
+      {/* Custom Fields Edit Modal */}
+      <Dialog open={customFieldsEditModalOpen} onOpenChange={setCustomFieldsEditModalOpen}>
+        <DialogContent className="bg-card dark:bg-card max-w-4xl">
+          <DialogHeader>
+            <DialogTitle>Edit Custom Fields</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-6">
+            {/* Project Custom Fields Section */}
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium">Project Custom Fields</h3>
+                <Button variant="outline" size="sm" onClick={addNewCustomField}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Field
+                </Button>
+              </div>
+              <div className="space-y-3">
+                {editableCustomFields.map((field, index) => (
+                  <div key={index} className="flex items-center gap-3 p-3 border rounded-lg">
+                    <div className="flex-1 grid grid-cols-2 gap-3">
+                      <div>
+                        <Label htmlFor={`project-field-label-${index}`}>Field Label</Label>
+                        <Input
+                          id={`project-field-label-${index}`}
+                          value={field.label}
+                          onChange={(e) => handleCustomFieldChange(index, 'label', e.target.value)}
+                          placeholder="e.g., Budget, Timeline"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor={`project-field-value-${index}`}>Field Value</Label>
+                        <Input
+                          id={`project-field-value-${index}`}
+                          value={field.value}
+                          onChange={(e) => handleCustomFieldChange(index, 'value', e.target.value)}
+                          placeholder="Enter value"
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeCustomField(index)}
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      ×
+                    </Button>
+                  </div>
+                ))}
+                {editableCustomFields.length === 0 && (
+                  <div className="text-center py-4 text-muted-foreground text-sm">
+                    No project custom fields added yet.
+                  </div>
+                )}
+              </div>
+            </div>
+
+            {/* Client Custom Fields Section */}
+            <div>
+              <div className="flex items-center justify-between mb-4">
+                <h3 className="text-lg font-medium">Client Custom Fields</h3>
+                <Button variant="outline" size="sm" onClick={addNewClientCustomField}>
+                  <Plus className="mr-2 h-4 w-4" />
+                  Add Field
+                </Button>
+              </div>
+              <div className="space-y-3">
+                {editableClientCustomFields.map((field, index) => (
+                  <div key={index} className="flex items-center gap-3 p-3 border rounded-lg">
+                    <div className="flex-1 grid grid-cols-2 gap-3">
+                      <div>
+                        <Label htmlFor={`client-field-label-${index}`}>Field Label</Label>
+                        <Input
+                          id={`client-field-label-${index}`}
+                          value={field.label}
+                          onChange={(e) => handleClientCustomFieldChange(index, 'label', e.target.value)}
+                          placeholder="e.g., Preferred Contact Method"
+                        />
+                      </div>
+                      <div>
+                        <Label htmlFor={`client-field-value-${index}`}>Field Value</Label>
+                        <Input
+                          id={`client-field-value-${index}`}
+                          value={field.value}
+                          onChange={(e) => handleClientCustomFieldChange(index, 'value', e.target.value)}
+                          placeholder="Enter value"
+                        />
+                      </div>
+                    </div>
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() => removeClientCustomField(index)}
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      ×
+                    </Button>
+                  </div>
+                ))}
+                {editableClientCustomFields.length === 0 && (
+                  <div className="text-center py-4 text-muted-foreground text-sm">
+                    No client custom fields added yet.
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setCustomFieldsEditModalOpen(false)}>
+              Cancel
+            </Button>
+            <Button onClick={handleCustomFieldsEditSave}>
+              Save Changes
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </AppLayout>
+    );
+};
+
+// Utility to get initials from name
+function getInitials(name: string) {
+  return name
+    .split(' ')
+    .map((n) => n[0])
+    .join('')
+    .toUpperCase();
+}
+
+const ActivityLog = ({ activities }: { activities: Activity[] }) => {
+    return (
+    <Card className="shadow-sm">
+            <CardHeader className="pb-3">
+                <CardTitle className="text-foreground dark:text-[rgb(43,127,255)]">Activity Log</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">Recent actions and updates</p>
+            </CardHeader>
+            <CardContent>
+                <ScrollArea className="h-[400px] pr-4">
+          <div className="flex flex-col gap-2">
+                        {activities.map((activity) => (
+              <div
+                key={activity.id}
+                className="border border-border bg-card rounded-lg px-4 py-2 flex flex-col gap-1"
+              >
+                {/* Top row: avatar, user name, timestamp */}
+                <div className="flex items-center w-full">
+                  <div className="flex items-center gap-2 min-w-[40px]">
+                    <div className="h-8 w-8 rounded-full bg-blue-100 dark:bg-blue-900 flex items-center justify-center text-sm font-bold text-blue-700 dark:text-blue-300">
+                      {getInitials(activity.user)}
+                    </div>
+                    <span className="font-medium text-foreground text-sm">{activity.user}</span>
+                  </div>
+                  <div className="flex-1" />
+                  <span className="text-xs text-muted-foreground whitespace-nowrap ml-2">Just now</span>
+                </div>
+                {/* Activity title row */}
+                <div className="text-foreground text-sm mt-1 mb-1">
+                  {activity.title}
+                </div>
+                {/* Bottom row: icons left, reply right */}
+                <div className="flex items-center w-full mt-1">
+                  <div className="flex gap-3 text-muted-foreground text-xs">
+                    <button className="flex items-center gap-1 hover:text-pink-500">
+                      <Heart className="h-4 w-4" />
+                      0
+                    </button>
+                    <button className="flex items-center gap-1 hover:text-blue-500">
+                      <MessageCircle className="h-4 w-4" />
+                      0
+                    </button>
+                                </div>
+                  <div className="flex-1" />
+                  <Button size="sm" variant="ghost" className="px-2 py-1 h-7">Reply</Button>
+                  <button className="ml-1 p-1 rounded-full hover:bg-muted">
+                    <MoreVertical className="h-5 w-5 text-muted-foreground" />
+                  </button>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </ScrollArea>
+            </CardContent>
+        </Card>
+    );
+};
+
+const generateBreadcrumbs = (project: Project): BreadcrumbItem[] => {
+    return [
+        {
+            title: 'Dashboard',
+            href: '/dashboard',
+        },
+        {
+            title: 'Projects',
+            href: '/project',
+        },
+        {
+            title: project.title,
+            href: `/project/${project.id}`,
+        },
+    ];
+};
+
+// Helper to map status to label
+function statusLabel(status?: string) {
+    if (!status) return '';
+    const s = status.toLowerCase();
+    if (s.includes('progress')) return 'In Progress';
+    if (s.includes('complete') || s === 'win') return 'Complete';
+    if (s === 'to do' || s === 'unqualified' || s === 'unqualified') return 'To Do';
+    return status;
+}
+
+// Helper to map status to badge color
+function statusColorClass(status?: string) {
+    if (!status) return '';
+    const s = status.toLowerCase();
+    if (s.includes('progress')) return 'bg-blue-100 text-blue-800 dark:bg-blue-900/20 dark:text-blue-300';
+    if (s.includes('complete') || s === 'win') return 'bg-green-100 text-green-800 dark:bg-green-900/20 dark:text-green-300';
+    if (s === 'to do' || s === 'unqualified') return 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/20 dark:text-yellow-300';
+    return 'bg-muted text-foreground';
+}
+
+// Group by logic for files
+function getGroupedFiles(files: any[], groupBy: string) {
+  if (groupBy === 'folder') {
+    const groups: { [key: string]: any[] } = {};
+    files.forEach(file => {
+      if (!groups[file.folder]) groups[file.folder] = [];
+      groups[file.folder].push(file);
+    });
+    return groups;
+  }
+  if (groupBy === 'tasks') {
+    const groups: { [key: string]: any[] } = {};
+    files.forEach(file => {
+      if (!groups[file.tasks]) groups[file.tasks] = [];
+      groups[file.tasks].push(file);
+    });
+    return groups;
+  }
+  return { 'All Files': files };
+}
+
+export default function ProjectDashboard() {
+    const [selectedProject, setSelectedProject] = useState<Project | null>(mockProjects[0]);
+    const [isKanbanView, setIsKanbanView] = useState(false);
+    
+    // Task filtering state
+    const [taskSearch, setTaskSearch] = useState('');
+    const [taskStatusFilter, setTaskStatusFilter] = useState('');
+    const [isTaskFilterModalOpen, setIsTaskFilterModalOpen] = useState(false);
+    const [taskFilterCriteria, setTaskFilterCriteria] = useState({
+        search: '',
+        status: '',
+        assignee: '',
+    });
+
+    // File upload state
+    const [fileUploadModalOpen, setFileUploadModalOpen] = useState(false);
+    const [uploadedFiles, setUploadedFiles] = useState<any[]>(mockFiles);
+    const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+    const [uploadFolder, setUploadFolder] = useState('');
+    const [uploadTask, setUploadTask] = useState('');
+    const [isUploading, setIsUploading] = useState(false);
+
+    // Custom fields edit state
+    const [customFieldsEditModalOpen, setCustomFieldsEditModalOpen] = useState(false);
+    const [editableCustomFields, setEditableCustomFields] = useState<Array<{ label: string; value: string }>>(
+        selectedProject?.addedCustomFields || []
+    );
+    const [editableClientCustomFields, setEditableClientCustomFields] = useState<Array<{ label: string; value: string }>>(
+        selectedProject?.clientCustomFields || []
+    );
+
+    const breadcrumbs = selectedProject ? generateBreadcrumbs(selectedProject) : [];
+
+    // Filter tasks based on search and status
+    const filteredTasks = selectedProject?.tasks.filter((task) => {
+        const matchesSearch = taskSearch === '' || 
+            task.title.toLowerCase().includes(taskSearch.toLowerCase()) ||
+            (task.assignee && task.assignee.toLowerCase().includes(taskSearch.toLowerCase()));
+        
+        const matchesStatus = taskStatusFilter === '' || 
+            task.status.toLowerCase() === taskStatusFilter.toLowerCase();
+        
+        return matchesSearch && matchesStatus;
+    }) || [];
+
+    // Filter modal handlers
+    const handleApplyTaskFilters = () => {
+        setTaskSearch(taskFilterCriteria.search);
+        setTaskStatusFilter(taskFilterCriteria.status);
+        setIsTaskFilterModalOpen(false);
+    };
+
+    const handleResetTaskFilters = () => {
+        setTaskFilterCriteria({
+            search: '',
+            status: '',
+            assignee: '',
+        });
+        setTaskSearch('');
+        setTaskStatusFilter('');
+    };
+
+    // File upload handlers
+    const handleFileSelect = (event: React.ChangeEvent<HTMLInputElement>) => {
+        const files = Array.from(event.target.files || []);
+        setSelectedFiles(files);
+    };
+
+    const handleFileUpload = async () => {
+        if (selectedFiles.length === 0) return;
+        
+        setIsUploading(true);
+        
+        try {
+            // Simulate file upload - in real app, you'd send to backend
+            const newFiles = selectedFiles.map((file, index) => ({
+                name: file.name,
+                size: `${(file.size / 1024 / 1024).toFixed(1)} MB`,
+                date: new Date().toISOString().split('T')[0],
+                folder: uploadFolder || 'Documents',
+                tasks: uploadTask || 'General',
+                id: Date.now() + index
+            }));
+            
+            setUploadedFiles(prev => [...prev, ...newFiles]);
+            setSelectedFiles([]);
+            setUploadFolder('');
+            setUploadTask('');
+            setFileUploadModalOpen(false);
+            
+            // Show success message
+            alert(`Successfully uploaded ${newFiles.length} file(s)!`);
+        } catch (error) {
+            console.error('Upload failed:', error);
+            alert('Upload failed. Please try again.');
+        } finally {
+            setIsUploading(false);
+        }
+    };
+
+    const handleFileDelete = (fileId: number) => {
+        setUploadedFiles(prev => prev.filter(file => file.id !== fileId));
+    };
+
+    // Custom fields edit handlers
+    const handleCustomFieldsEditClick = () => {
+        setEditableCustomFields(selectedProject?.addedCustomFields || []);
+        setEditableClientCustomFields(selectedProject?.clientCustomFields || []);
+        setCustomFieldsEditModalOpen(true);
+    };
+
+    const handleCustomFieldsEditSave = () => {
+        // Update the project with new custom fields
+        if (selectedProject) {
+            const updatedProject = {
+                ...selectedProject,
+                addedCustomFields: editableCustomFields,
+                clientCustomFields: editableClientCustomFields
+            };
+            setSelectedProject(updatedProject);
+        }
+        setCustomFieldsEditModalOpen(false);
+    };
+
+    const handleCustomFieldChange = (index: number, field: 'label' | 'value', value: string) => {
+        setEditableCustomFields(prev => 
+            prev.map((item, i) => 
+                i === index ? { ...item, [field]: value } : item
+            )
+        );
+    };
+
+    const handleClientCustomFieldChange = (index: number, field: 'label' | 'value', value: string) => {
+        setEditableClientCustomFields(prev => 
+            prev.map((item, i) => 
+                i === index ? { ...item, [field]: value } : item
+            )
+        );
+    };
+
+    const addNewCustomField = () => {
+        setEditableCustomFields(prev => [...prev, { label: '', value: '' }]);
+    };
+
+    const addNewClientCustomField = () => {
+        setEditableClientCustomFields(prev => [...prev, { label: '', value: '' }]);
+    };
+
+    const removeCustomField = (index: number) => {
+        setEditableCustomFields(prev => prev.filter((_, i) => i !== index));
+    };
+
+    const removeClientCustomField = (index: number) => {
+        setEditableClientCustomFields(prev => prev.filter((_, i) => i !== index));
+    };
+
+    if (!selectedProject) return null;
+
+    return (
+        <AppLayout breadcrumbs={breadcrumbs}>
+            <Head title="Project Data" />
+            <div className="flex h-full min-h-screen flex-1 flex-col gap-4 rounded-xl bg-background p-4 sm:p-6">
+                {/* Header */}
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div className="flex items-center gap-3">
+                        <h1 className="text-2xl font-bold text-foreground">{selectedProject?.title}</h1>
+                        {selectedProject && (
+                            <Badge variant="outline" className={statusColorClass(selectedProject.status)}>
+                                {statusLabel(selectedProject.status)}
+                            </Badge>
+                        )}
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                        <Button 
+                            variant="outline" 
+                            className="border-border bg-background text-foreground hover:bg-accent"
+                            onClick={() => setFileUploadModalOpen(true)}
+                        >
+                            <Upload className="mr-2 h-4 w-4" />
+                            Upload File
+                        </Button>
+                        <Button className="bg-blue-600 hover:bg-blue-700">
+                            <Plus className="mr-2 h-4 w-4" />
+                            Add Task
+                        </Button>
+                    </div>
+                </div>
+
+                                {/* Client details below header */}
+                {selectedProject && (
+                  <div className="flex flex-col gap-2 mb-6">
+                    <div className="text-lg font-semibold text-foreground">
+                      <span className="text-muted-foreground">Client: </span>
+                      {selectedProject.client.name}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      <span className="text-muted-foreground">Address: </span>
+                      {selectedProject.client.address}
+                    </div>
+                  </div>
+                )}
+
+                {/* Main content tabs */}
+                <Tabs defaultValue="details" className="rounded-lg bg-card p-6 shadow-sm">
+                    <TabsList className="mb-6">
+                        <TabsTrigger value="details">Details</TabsTrigger>
+                        <TabsTrigger value="tasks">Tasks</TabsTrigger>
+                        <TabsTrigger value="activity">Activity</TabsTrigger>
+                        <TabsTrigger value="files">Files</TabsTrigger>
+                    </TabsList>
+
+                    <TabsContent value="details" className="space-y-6">
+                        <ProjectDetails project={selectedProject} onEditCustomFields={handleCustomFieldsEditClick} />
+                    </TabsContent>
+
+                    <TabsContent value="tasks" className="space-y-6">
+                        <div className="flex flex-col space-y-4 md:flex-row md:items-center md:justify-between md:space-y-0">
+                            <div>
+                                <h2 className="text-lg font-medium text-foreground dark:text-[rgb(43,127,255)]">Project Tasks</h2>
+                                <p className="mt-1 text-sm text-muted-foreground">Manage and track tasks for this project</p>
+                            </div>
+
+                        </div>
+                        {/* Controls row: search, filter, status, kanban */}
+                        <div className="flex flex-col sm:flex-row gap-2 items-center mb-2">
+                          <Input 
+                            className="w-full sm:w-64" 
+                            placeholder="search tasks" 
+                            value={taskSearch}
+                            onChange={(e) => setTaskSearch(e.target.value)}
+                          />
+                          <Button 
+                            variant="outline" 
+                            className="flex items-center gap-2 border-border bg-background text-foreground hover:bg-accent"
+                            onClick={() => setIsTaskFilterModalOpen(true)}
+                          >
+                            <Filter className="h-4 w-4" />
+                            Filter
+                            {Object.values(taskFilterCriteria).some((value) => value !== '') && (
+                                <span className="ml-1 inline-flex h-4 w-4 items-center justify-center rounded-full bg-blue-600 text-[10px] text-white">
+                                    {Object.values(taskFilterCriteria).filter((value) => value !== '').length}
+                                </span>
+                            )}
+                          </Button>
+                          <select 
+                            className="rounded border px-2 py-1 text-sm bg-background dark:bg-muted border-border text-foreground"
+                            value={taskStatusFilter}
+                            onChange={(e) => setTaskStatusFilter(e.target.value)}
+                          >
+                            <option value="">Status</option>
+                            <option value="To Do">To Do</option>
+                            <option value="In Progress">In Progress</option>
+                            <option value="Completed">Completed</option>
+                            <option value="Archived">Archived</option>
+                          </select>
+                          <Button
+                            variant={isKanbanView ? 'default' : 'outline'}
+                            className="flex items-center gap-2"
+                            onClick={() => setIsKanbanView((v) => !v)}
+                          >
+                            <LayoutDashboard className="h-4 w-4" />
+                            Kanban
+                            </Button>
+                        </div>
+                        {isKanbanView ? (
+                          <KanbanBoard />
+                        ) : (
+                        <div className="rounded-lg border border-border">
+                            <div className="grid grid-cols-4 gap-4 border-b border-border bg-muted p-4 font-medium text-foreground">
+                                <div>Task</div>
+                                <div>Status</div>
+                                <div>Assignee</div>
+                                <div>Actions</div>
+                            </div>
+                            <div className="divide-y divide-border">
+                                {filteredTasks.map((task) => (
+                                    <div key={task.id} className="grid grid-cols-4 gap-4 p-4">
+                                        <div className="text-sm font-medium text-foreground">{task.title}</div>
+                                        <div>
+                                            <Badge
+                                                variant="outline"
+                                      className={`$ {
+                                                    task.status === 'Completed'
+                                                        ? 'bg-green-50 text-green-700 dark:bg-green-900/20 dark:text-green-300'
+                                                        : task.status === 'In Progress'
+                                                          ? 'bg-blue-50 text-blue-700 dark:bg-blue-900/20 dark:text-blue-300'
+                                                          : 'bg-muted text-foreground'
+                                                }`}
+                                            >
+                                                {task.status}
+                                            </Badge>
+                                        </div>
+                                        <div className="text-sm text-foreground">{task.assignee || 'Unassigned'}</div>
+                                        <div className="flex items-center space-x-2">
+                                            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0">
+                                                <MessageSquare className="h-4 w-4" />
+                                            </Button>
+                                            <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0">
+                                                <Upload className="h-4 w-4" />
+                                            </Button>
+                                        </div>
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                        )}
+                    </TabsContent>
+
+                    <TabsContent value="activity" className="space-y-6">
+                        <ActivityLog activities={mockActivities} />
+                    </TabsContent>
+
+                    <TabsContent value="files" className="space-y-6">
+                        <div className="flex flex-col space-y-4 md:flex-row md:items-center md:justify-between md:space-y-0">
+                            <div>
+                                <h2 className="text-lg font-medium text-foreground dark:text-[rgb(43,127,255)]">Project Files</h2>
+                                <p className="mt-1 text-sm text-muted-foreground">Access and manage all project documents</p>
+                            </div>
+                        </div>
+                        {/* Files tab group by state */}
+                        {(() => {
+                          // State for group by and collapsed groups
+                          const [fileGroupBy, setFileGroupBy] = useState('none');
+                          const [collapsedFileGroups, setCollapsedFileGroups] = useState(new Set());
+                          // Grouped files
+                          const groupedFiles = getGroupedFiles(uploadedFiles, fileGroupBy);
+                          // Expand/collapse handlers
+                          const toggleFileGroup = (groupName: string) => {
+                            const newSet = new Set(collapsedFileGroups);
+                            if (newSet.has(groupName)) newSet.delete(groupName);
+                            else newSet.add(groupName);
+                            setCollapsedFileGroups(newSet);
+                          };
+                          const expandAllFileGroups = () => setCollapsedFileGroups(new Set());
+                          const collapseAllFileGroups = () => setCollapsedFileGroups(new Set(Object.keys(groupedFiles) as string[]));
+                          // Controls row
+                          return <>
+                            <div className="flex flex-col sm:flex-row gap-2 items-center mb-2">
+                              <Input className="w-full sm:w-64" placeholder="search files" />
+                              <select className="rounded border px-2 py-1 text-sm bg-background dark:bg-muted">
+                                <option value="">Sort by</option>
+                                <option value="name-asc">Name (A-Z)</option>
+                                <option value="name-desc">Name (Z-A)</option>
+                                <option value="date-asc">Date (Oldest)</option>
+                                <option value="date-desc">Date (Newest)</option>
+                                <option value="size-asc">Size (Smallest)</option>
+                                <option value="size-desc">Size (Largest)</option>
+                              </select>
+                              <select
+                                className="rounded border px-2 py-1 text-sm bg-background dark:bg-muted"
+                                value={fileGroupBy}
+                                onChange={e => setFileGroupBy(e.target.value)}
+                              >
+                                <option value="none">Group by</option>
+                                <option value="folder">Folder</option>
+                                <option value="tasks">Tasks</option>
+                              </select>
+                              {fileGroupBy !== 'none' && (
+                                <>
+                                  <Button variant="outline" size="sm" onClick={expandAllFileGroups} className="text-xs">Expand All</Button>
+                                  <Button variant="outline" size="sm" onClick={collapseAllFileGroups} className="text-xs">Collapse All</Button>
+                                </>
+                              )}
+                            </div>
+                            {/* List view for files, grouped */}
+                            <div className="rounded-lg border border-border overflow-x-auto">
+                              {Object.entries(groupedFiles).map(([groupName, files]) => (
+                                <div key={groupName} className="mb-2">
+                                  {fileGroupBy !== 'none' && (
+                                    <div
+                                      className="flex items-center justify-between cursor-pointer hover:bg-muted/50 rounded-lg p-2 transition-colors"
+                                      onClick={() => toggleFileGroup(groupName)}
+                                    >
+                                      <div className="flex items-center gap-2">
+                                        {collapsedFileGroups.has(groupName) ? (
+                                          <ChevronRight className="h-4 w-4 text-muted-foreground" />
+                                        ) : (
+                                          <ChevronDown className="h-4 w-4 text-muted-foreground" />
+                                        )}
+                                        <h3 className="text-lg font-semibold text-foreground">{groupName}</h3>
+                                      </div>
+                                      <Badge variant="secondary" className="text-sm">{files.length} {files.length === 1 ? 'file' : 'files'}</Badge>
+                                    </div>
+                                  )}
+                                  {!collapsedFileGroups.has(groupName) && (
+                                    <>
+                                      <div className="grid grid-cols-6 gap-4 border-b border-border bg-muted p-4 font-medium text-foreground text-sm">
+                                        <div>Name</div>
+                                        <div>Size</div>
+                                        <div>Date</div>
+                                        <div>Folder</div>
+                                        <div>Tasks</div>
+                                        <div>Actions</div>
+                                      </div>
+                                      <div className="divide-y divide-border">
+                                        {files.map((file, idx) => (
+                                          <div key={file.id || idx} className="grid grid-cols-6 gap-4 p-4 items-center">
+                                            <div className="text-sm font-medium text-foreground">{file.name}</div>
+                                            <div className="text-sm text-muted-foreground">{file.size}</div>
+                                            <div className="text-sm text-muted-foreground">{file.date}</div>
+                                            <div className="text-sm text-muted-foreground">{file.folder}</div>
+                                            <div className="text-sm text-muted-foreground">{file.tasks}</div>
+                                            <div className="flex items-center space-x-2">
+                                              <Button variant="ghost" size="sm" className="h-8 w-8 rounded-full p-0">
+                                                <Upload className="h-4 w-4" />
+                                              </Button>
+                                              <Button 
+                                                variant="ghost" 
+                                                size="sm" 
+                                                className="h-8 w-8 rounded-full p-0 text-red-500 hover:text-red-700"
+                                                onClick={() => handleFileDelete(file.id)}
+                                              >
+                                                ×
+                                              </Button>
+                                            </div>
+                                          </div>
+                                        ))}
+                                      </div>
+                                    </>
+                                  )}
+                        </div>
+                              ))}
+                            </div>
+                          </>;
+                        })()}
+                    </TabsContent>
+                </Tabs>
+            </div>
+
+            {/* Task Filter Modal */}
+            <Dialog open={isTaskFilterModalOpen} onOpenChange={setIsTaskFilterModalOpen}>
+                <DialogContent className="bg-card border-border">
+                    <DialogHeader>
+                        <DialogTitle>Filter Tasks</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div>
+                            <Label htmlFor="task-search">Search</Label>
+                            <Input
+                                id="task-search"
+                                placeholder="Search by task title or assignee..."
+                                value={taskFilterCriteria.search}
+                                onChange={(e) => setTaskFilterCriteria({ ...taskFilterCriteria, search: e.target.value })}
+                            />
+                        </div>
+                        <div>
+                            <Label htmlFor="task-status">Status</Label>
+                            <select
+                                id="task-status"
+                                className="w-full rounded border px-3 py-2 text-sm bg-background border-border text-foreground"
+                                value={taskFilterCriteria.status}
+                                onChange={(e) => setTaskFilterCriteria({ ...taskFilterCriteria, status: e.target.value })}
+                            >
+                                <option value="">All Statuses</option>
+                                <option value="To Do">To Do</option>
+                                <option value="In Progress">In Progress</option>
+                                <option value="Completed">Completed</option>
+                                <option value="Archived">Archived</option>
+                            </select>
+                        </div>
+                        <div>
+                            <Label htmlFor="task-assignee">Assignee</Label>
+                            <Input
+                                id="task-assignee"
+                                placeholder="Filter by assignee..."
+                                value={taskFilterCriteria.assignee}
+                                onChange={(e) => setTaskFilterCriteria({ ...taskFilterCriteria, assignee: e.target.value })}
+                            />
+                        </div>
+                    </div>
+                    <div className="mt-6 flex flex-col justify-end gap-2 sm:flex-row sm:space-x-2">
+                        <Button variant="outline" onClick={handleResetTaskFilters} className="w-full border-border bg-background text-foreground hover:bg-accent sm:w-auto">
+                            Reset Filters
+                        </Button>
+                        <Button onClick={handleApplyTaskFilters} className="w-full bg-blue-600 text-white hover:bg-blue-700 sm:w-auto">
+                            Apply Filters
+                        </Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+
+            {/* File Upload Modal */}
+            <Dialog open={fileUploadModalOpen} onOpenChange={setFileUploadModalOpen}>
+                <DialogContent className="bg-card border-border max-w-2xl">
+                    <DialogHeader>
+                        <DialogTitle>Upload Files</DialogTitle>
+                    </DialogHeader>
+                    <div className="space-y-4">
+                        <div>
+                            <Label htmlFor="file-upload">Select Files</Label>
+                            <Input
+                                id="file-upload"
+                                type="file"
+                                multiple
+                                onChange={handleFileSelect}
+                                className="cursor-pointer"
+                            />
+                            {selectedFiles.length > 0 && (
+                                <div className="mt-2 space-y-2">
+                                    <Label>Selected Files:</Label>
+                                    <div className="max-h-40 overflow-y-auto border rounded-lg p-2 space-y-1">
+                                        {selectedFiles.map((file, index) => (
+                                            <div key={index} className="flex items-center justify-between bg-muted p-2 rounded text-sm">
+                                                <span>{file.name}</span>
+                                                <span className="text-muted-foreground">
+                                                    ({(file.size / 1024 / 1024).toFixed(1)} MB)
+                                                </span>
+                                            </div>
+                                        ))}
+                                    </div>
+                                </div>
+                            )}
+                        </div>
+                        
+                        <div className="grid grid-cols-2 gap-4">
+                            <div>
+                                <Label htmlFor="upload-folder">Folder</Label>
+                                <Input
+                                    id="upload-folder"
+                                    placeholder="e.g., Documents, Designs, Contracts"
+                                    value={uploadFolder}
+                                    onChange={(e) => setUploadFolder(e.target.value)}
+                                />
+                            </div>
+                            <div>
+                                <Label htmlFor="upload-task">Related Task</Label>
+                                <Input
+                                    id="upload-task"
+                                    placeholder="e.g., Site measurement, Prepare quote"
+                                    value={uploadTask}
+                                    onChange={(e) => setUploadTask(e.target.value)}
+                                />
+                            </div>
+                        </div>
+                    </div>
+                    <DialogFooter>
+                        <Button variant="outline" onClick={() => setFileUploadModalOpen(false)}>
+                            Cancel
+                        </Button>
+                        <Button 
+                            onClick={handleFileUpload} 
+                            disabled={selectedFiles.length === 0 || isUploading}
+                        >
+                            {isUploading ? 'Uploading...' : `Upload ${selectedFiles.length} File${selectedFiles.length !== 1 ? 's' : ''}`}
+                        </Button>
+                    </DialogFooter>
+                </DialogContent>
+            </Dialog>
+
+            {/* Custom Fields Edit Modal */}
+            <Dialog open={customFieldsEditModalOpen} onOpenChange={setCustomFieldsEditModalOpen}>
+              <DialogContent className="bg-card dark:bg-card max-w-4xl">
+                <DialogHeader>
+                  <DialogTitle>Edit Custom Fields</DialogTitle>
+                </DialogHeader>
+                <div className="space-y-6">
+                  {/* Project Custom Fields Section */}
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-medium">Project Custom Fields</h3>
+                      <Button variant="outline" size="sm" onClick={addNewCustomField}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Field
+                      </Button>
+                    </div>
+                    <div className="space-y-3">
+                      {editableCustomFields.map((field, index) => (
+                        <div key={index} className="flex items-center gap-3 p-3 border rounded-lg">
+                          <div className="flex-1 grid grid-cols-2 gap-3">
+                            <div>
+                              <Label htmlFor={`project-field-label-${index}`}>Field Label</Label>
+                              <Input
+                                id={`project-field-label-${index}`}
+                                value={field.label}
+                                onChange={(e) => handleCustomFieldChange(index, 'label', e.target.value)}
+                                placeholder="e.g., Budget, Timeline"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`project-field-value-${index}`}>Field Value</Label>
+                              <Input
+                                id={`project-field-value-${index}`}
+                                value={field.value}
+                                onChange={(e) => handleCustomFieldChange(index, 'value', e.target.value)}
+                                placeholder="Enter value"
+                              />
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => removeCustomField(index)}
+                            className="text-red-500 hover:text-red-700"
+                          >
+                            ×
+                          </Button>
+                        </div>
+                      ))}
+                      {editableCustomFields.length === 0 && (
+                        <div className="text-center py-4 text-muted-foreground text-sm">
+                          No project custom fields added yet.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* Client Custom Fields Section */}
+                  <div>
+                    <div className="flex items-center justify-between mb-4">
+                      <h3 className="text-lg font-medium">Client Custom Fields</h3>
+                      <Button variant="outline" size="sm" onClick={addNewClientCustomField}>
+                        <Plus className="mr-2 h-4 w-4" />
+                        Add Field
+                      </Button>
+                    </div>
+                    <div className="space-y-3">
+                      {editableClientCustomFields.map((field, index) => (
+                        <div key={index} className="flex items-center gap-3 p-3 border rounded-lg">
+                          <div className="flex-1 grid grid-cols-2 gap-3">
+                            <div>
+                              <Label htmlFor={`client-field-label-${index}`}>Field Label</Label>
+                              <Input
+                                id={`client-field-label-${index}`}
+                                value={field.label}
+                                onChange={(e) => handleClientCustomFieldChange(index, 'label', e.target.value)}
+                                placeholder="e.g., Preferred Contact Method"
+                              />
+                            </div>
+                            <div>
+                              <Label htmlFor={`client-field-value-${index}`}>Field Value</Label>
+                              <Input
+                                id={`client-field-value-${index}`}
+                                value={field.value}
+                                onChange={(e) => handleClientCustomFieldChange(index, 'value', e.target.value)}
+                                placeholder="Enter value"
+                              />
+                            </div>
+                          </div>
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            onClick={() => removeClientCustomField(index)}
+                            className="text-red-500 hover:text-red-700"
+                          >
+                            ×
+                          </Button>
+                        </div>
+                      ))}
+                      {editableClientCustomFields.length === 0 && (
+                        <div className="text-center py-4 text-muted-foreground text-sm">
+                          No client custom fields added yet.
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                </div>
+                <DialogFooter>
+                  <Button variant="outline" onClick={() => setCustomFieldsEditModalOpen(false)}>
+                    Cancel
+                  </Button>
+                  <Button onClick={handleCustomFieldsEditSave}>
+                    Save Changes
+                  </Button>
+                </DialogFooter>
+              </DialogContent>
+            </Dialog>
+        </AppLayout>
+    );
+}

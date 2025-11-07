@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Task Update API Test</title>
+    <style>
+        body { font-family: Arial, sans-serif; margin: 20px; }
+        .container { max-width: 800px; margin: 0 auto; }
+        .test-section { margin: 20px 0; padding: 20px; border: 1px solid #ddd; border-radius: 5px; }
+        .success { background-color: #d4edda; border-color: #c3e6cb; }
+        .error { background-color: #f8d7da; border-color: #f5c6cb; }
+        button { padding: 10px 20px; margin: 5px; background-color: #007bff; color: white; border: none; border-radius: 3px; cursor: pointer; }
+        button:hover { background-color: #0056b3; }
+        pre { background-color: #f8f9fa; padding: 10px; border-radius: 3px; overflow-x: auto; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Task Update API Test</h1>
+        
+        <div class="test-section">
+            <h2>Test Task Update API</h2>
+            <p>This will test the task update API endpoint with sample data.</p>
+            <button onclick="testTaskUpdate()">Test Task Update</button>
+            <button onclick="testAllEndpoints()">Test All Endpoints</button>
+            <div id="result"></div>
+        </div>
+        
+        <div class="test-section">
+            <h2>Sample Task Data</h2>
+            <pre id="sampleData"></pre>
+        </div>
+    </div>
+
+    <script>
+        const sampleTaskData = {
+            id: 1,
+            title: "Test Task Update",
+            description: "This is a test task update",
+            start_date: "2025-02-01",
+            due_date: "2025-02-15",
+            priority: "High",
+            status: "Active Tasks",
+            progress: 50,
+            project: "Test Project",
+            assignees: ["John Doe", "Jane Smith"],
+            tags: ["test", "update"],
+            custom_fields: { budget: "$1000", duration: "2 weeks" },
+            dependencies: []
+        };
+
+        document.getElementById('sampleData').textContent = JSON.stringify(sampleTaskData, null, 2);
+
+        async function testTaskUpdate() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<p>Testing task update...</p>';
+            
+            try {
+                const response = await fetch('/task-update.php', {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest'
+                    },
+                    body: JSON.stringify(sampleTaskData)
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    resultDiv.innerHTML = `
+                        <div class="test-section success">
+                            <h3>✅ Success!</h3>
+                            <p><strong>Status:</strong> ${response.status}</p>
+                            <p><strong>Response:</strong></p>
+                            <pre>${JSON.stringify(result, null, 2)}</pre>
+                        </div>
+                    `;
+                } else {
+                    resultDiv.innerHTML = `
+                        <div class="test-section error">
+                            <h3>❌ Error!</h3>
+                            <p><strong>Status:</strong> ${response.status}</p>
+                            <p><strong>Response:</strong></p>
+                            <pre>${JSON.stringify(result, null, 2)}</pre>
+                        </div>
+                    `;
+                }
+            } catch (error) {
+                resultDiv.innerHTML = `
+                    <div class="test-section error">
+                        <h3>❌ Network Error!</h3>
+                        <p><strong>Error:</strong> ${error.message}</p>
+                    </div>
+                `;
+            }
+        }
+
+        async function testAllEndpoints() {
+            const resultDiv = document.getElementById('result');
+            resultDiv.innerHTML = '<p>Testing all endpoints...</p>';
+            
+            const endpoints = [
+                '/task-update.php',
+                '/resources/js/pages/tasks/Tasks-FIles/task-update.php',
+                '/api/tasks/update',
+                '/tasks/update'
+            ];
+            
+            let results = [];
+            
+            for (const endpoint of endpoints) {
+                try {
+                    console.log('Testing endpoint:', endpoint);
+                    const response = await fetch(endpoint, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify(sampleTaskData)
+                    });
+                    
+                    const result = await response.json();
+                    results.push({
+                        endpoint: endpoint,
+                        status: response.status,
+                        success: response.ok,
+                        result: result
+                    });
+                } catch (error) {
+                    results.push({
+                        endpoint: endpoint,
+                        status: 'Error',
+                        success: false,
+                        error: error.message
+                    });
+                }
+            }
+            
+            let html = '<div class="test-section"><h3>Endpoint Test Results:</h3>';
+            results.forEach(result => {
+                const statusClass = result.success ? 'success' : 'error';
+                const statusIcon = result.success ? '✅' : '❌';
+                html += `
+                    <div class="test-section ${statusClass}">
+                        <h4>${statusIcon} ${result.endpoint}</h4>
+                        <p><strong>Status:</strong> ${result.status}</p>
+                        <pre>${JSON.stringify(result.result || result.error, null, 2)}</pre>
+                    </div>
+                `;
+            });
+            html += '</div>';
+            
+            resultDiv.innerHTML = html;
+        }
+    </script>
+</body>
+</html>

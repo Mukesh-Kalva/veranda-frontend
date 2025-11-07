@@ -1,0 +1,524 @@
+import * as THREE from 'three';
+import { DesignConfig } from '../featurespanel/types';
+import { createGableRoof } from './GableRoof';
+import { createHipRoof } from './HipRoof';
+import {
+    getSkylightWidth,
+    createSkylightMaterial,
+    shouldSplitPanel,
+    calculateSplitPanels
+} from './SkylightUtils';
+
+// Conversion factor: mm to meters
+const MM_TO_M = 0.001;
+
+// Roof sheet widths in mm
+const ROOF_SHEET_WIDTHS = {
+    'Ribbed Insulated Roofing 50MM': 1000,
+    'Ribbed Insulated Roofing 75MM': 1000,
+    'Ribbed Insulated Roofing 100MM': 1000,
+    'Ribbed Insulated Roofing 125MM': 1000,
+    'Ribbed Insulated Roofing 150MM': 1000,
+    'Corrugated Insulated Roofing 50MM': 1000,
+    'Corrugated Insulated Roofing 75MM': 1000,
+    'Corrugated Insulated Roofing 100MM': 1000,
+    'Corrugated Insulated Roofing 125MM': 1000,
+    'Corrugated Insulated Roofing 150MM': 1000,
+    'V-Line 0.42': 331,
+    'V-Line 0.48': 331,
+    'Corrugated Colorbond 0.42': 762,
+    'Corrugated Colorbond 0.48': 762,
+    'Corrugated Polycarbonate': 762,
+    'Trimdek Polycarbonate': 762,
+};
+
+// Texture repeat sizes in meters
+const REPEAT_SIZES = {
+    Concrete: 240 * MM_TO_M,
+    Timber: 685.8 * MM_TO_M,
+    FloorWood: 400 * MM_TO_M,
+    Paving: 160 * MM_TO_M,
+    Sandstone: 380 * MM_TO_M,
+    Stone: 480 * MM_TO_M,
+    Rendered: 180 * MM_TO_M,
+    RedBrick: { length: 200 * MM_TO_M, width: 150 * MM_TO_M },
+    RoofSheet: 375 * MM_TO_M,
+    RoofTile: { length: 762 * MM_TO_M, width: 541.73 * MM_TO_M },
+    Blank: 1000 * MM_TO_M,
+    Ribbed: 2560 * MM_TO_M,
+    Corrugated: 2560 * MM_TO_M,
+    VLine: 1500 * MM_TO_M,
+    Trimdek: 2900 * MM_TO_M,
+};
+
+// Color name to hex code mapping
+const COLOR_MAP = {
+    'Bright White / Thredbo White': '#ffffff',
+    'Off White / Surf Mist': '#e3e3d8',
+    'Smooth Cream / Classic Cream': '#e8ddbc',
+    'Merino / Paperbark': '#c9c0a7',
+    'Birch / Dune': '#b0ada3',
+    'Gull Grey / Shale Grey': '#4a4945',
+    'Armour Grey / Windspray': '#989d8b',
+    'Jasmin / Jasper': '#6a6255',
+    'Wallaroo / Wallaby': '#7d7d78',
+    'Basal / Basalt': '#6dd670',
+    'Slate Grey / Woodland Grey': '#4d4e48',
+    'Monolith / Monument': '#333334',
+    'Ebony / Night Sky': '#030000',
+    'Iron Grey / Ironstone': '#3e44b',
+    'Mountain Blue / Deep Ocean': '#394052',
+    'Caulfield Green / Cottage Green': '#364c3e',
+    'Mist Green / Pale Eucalypt': '#7d856d',
+    'Heritage Red / Manor Red': '#582115',
+    'UNDECIDED': '#FFFFFF', // Default color for undecided
+};
+
+// Roof thickness mapping based on material
+const ROOF_THICKNESS = {
+    'Ribbed Insulated Roofing 50MM': 78,
+    'Ribbed Insulated Roofing 75MM': 103,
+    'Ribbed Insulated Roofing 100MM': 128,
+    'Ribbed Insulated Roofing 125MM': 153,
+    'Ribbed Insulated Roofing 150MM': 178,
+    'Corrugated Insulated Roofing 50MM': 66,
+    'Corrugated Insulated Roofing 75MM': 91,
+    'Corrugated Insulated Roofing 100MM': 116,
+    'Corrugated Insulated Roofing 125MM': 141,
+    'Corrugated Insulated Roofing 150MM': 166,
+    'V-Line 0.42': 60,
+    'V-Line 0.48': 60,
+    'Corrugated Colorbond 0.42': 16,
+    'Corrugated Colorbond 0.48': 16,
+    'Trimdek 0.42': 29,
+    'Trimdek 0.48': 29,
+    'Corrugated Polycarbonate': 16,
+    'Trimdek Polycarbonate': 29,
+};
+
+const loadTexture = (path: string): Promise<THREE.Texture> => {
+    return new Promise((resolve, reject) => {
+        new THREE.TextureLoader().load(
+            path,
+            (texture) => {
+                texture.wrapS = THREE.RepeatWrapping;
+                texture.wrapT = THREE.RepeatWrapping;
+                texture.minFilter = THREE.LinearMipmapLinearFilter;
+                texture.magFilter = THREE.LinearFilter;
+                texture.anisotropy = 4;
+                texture.needsUpdate = true;
+                resolve(texture);
+            },
+            undefined,
+            (error) => reject(`Failed to load texture from ${path}: ${error}`)
+        );
+    });
+};
+
+// Create a single roof panel
+const createRoofPanel = (
+    panelWidth: number,
+    panelLength: number,
+    roofThickness: number,
+    material: THREE.Material,
+    panelIndex: number,
+    totalPanels: number
+): THREE.Mesh => {
+    const geometry = new THREE.BoxGeometry(panelLength, roofThickness, panelWidth, 10, 10, 10);
+    geometry.computeVertexNormals();
+
+    const mesh = new THREE.Mesh(geometry, material);
+
+    // Store panel information for hover effects
+    (mesh as any).isRoofPanel = true;
+    (mesh as any).panelIndex = panelIndex;
+    (mesh as any).totalPanels = totalPanels;
+
+    return mesh;
+};
+
+export const createRoof = async (
+    scene: THREE.Scene,
+    designConfig: DesignConfig
+): Promise<THREE.Group> => {
+    const roofType = designConfig?.shape?.roofType || 'Flat Roof';
+    const gableStyles = designConfig?.shape?.gableStyles || { left: 'Gable', right: 'Gable' };
+
+    if (roofType === 'Gable Roof') {
+        // Check if we have any hip ends
+        const hasHipEnds = gableStyles.left === 'Hip' || gableStyles.right === 'Hip';
+        
+        if (hasHipEnds) {
+            // Use hip roof implementation for gable-hip or hip-hip configurations
+            const hipRoof = await createHipRoof(scene, designConfig);
+            return hipRoof;
+        } else {
+            // Use simple gable roof implementation for gable-gable configuration
+            const gableRoof = await createGableRoof(scene, designConfig);
+            return gableRoof;
+        }
+    }
+
+    const length = (designConfig?.shape?.dimensions?.length || 2000) / 1000;
+    const width = (designConfig?.shape?.dimensions?.width || 1500) / 1000;
+    const height = (designConfig?.shape?.dimensions?.height || 800) / 1000;
+    const orientation = designConfig?.shape?.orientation || 'Projection';
+    const pitchAngle = designConfig?.shape?.dimensions?.pitchAngle || 0;
+    const reverseFall = designConfig?.shape?.reverseFall || false;
+    const wallThickness = 0.1;
+
+    // Determine panel layout dimensions based on orientation
+    let panelLayoutWidth: number;
+    let panelLayoutLength: number;
+
+    if (orientation === 'Parallel Left' || orientation === 'Parallel Right') {
+        // For Parallel orientations, swap dimensions for panel layout
+        panelLayoutWidth = length;  // Panels span the width
+        panelLayoutLength = width; // Each panel has length as depth
+    } else {
+        // For Projection, use normal dimensions
+        panelLayoutWidth = width;
+        panelLayoutLength = length;
+    }
+
+    // Get the sheet width for the selected roofing type
+    const sheetWidth = ROOF_SHEET_WIDTHS[designConfig.roofing.roofsheetType as keyof typeof ROOF_SHEET_WIDTHS] || 1000;
+    const sheetWidthM = sheetWidth * MM_TO_M;
+
+    // Calculate how many panels we need based on panelLayoutWidth
+    const numPanels = Math.ceil((panelLayoutWidth * 1000) / sheetWidth);
+
+    // Map roofing material to texture type and set thickness
+    let textureType = 'Corrugated'; // Default texture
+    const roofThickness = ROOF_THICKNESS[designConfig.roofing.roofsheetType as keyof typeof ROOF_THICKNESS] * MM_TO_M;
+
+    switch (designConfig.roofing.roofsheetType) {
+        case 'Ribbed Insulated Roofing 50MM':
+        case 'Ribbed Insulated Roofing 75MM':
+        case 'Ribbed Insulated Roofing 100MM':
+        case 'Ribbed Insulated Roofing 125MM':
+        case 'Ribbed Insulated Roofing 150MM':
+            textureType = 'Ribbed';
+            break;
+        case 'Corrugated Insulated Roofing 50MM':
+        case 'Corrugated Insulated Roofing 75MM':
+        case 'Corrugated Insulated Roofing 100MM':
+        case 'Corrugated Insulated Roofing 125MM':
+        case 'Corrugated Insulated Roofing 150MM':
+            textureType = 'Corrugated';
+            break;
+        case 'V-Line 0.42':
+        case 'V-Line 0.48':
+            textureType = 'VLine';
+            break;
+        case 'Trimdek 0.42':
+        case 'Trimdek 0.48':
+            textureType = 'Trimdek';
+            break;
+        case 'Corrugated Colorbond 0.42':
+        case 'Corrugated Colorbond 0.48':
+            textureType = 'Corrugated';
+            break;
+        case 'Corrugated Polycarbonate':
+             textureType = 'Corrugated';
+            break;
+        case 'Trimdek Polycarbonate':
+            textureType = 'Trimdek';
+            break;
+        default:
+            textureType = 'Trimdek';
+    }
+
+    // Load textures directly
+    const verandaRoofTexture = {
+        map: await loadTexture(`/textures/${textureType}.png`),
+        normalMap: await loadTexture(`/textures/${textureType}_normal.png`)
+    };
+
+    // Update texture repeat pattern for Parallel orientations
+    const repeatSize = REPEAT_SIZES[textureType as keyof typeof REPEAT_SIZES];
+    if (orientation === 'Parallel Left' || orientation === 'Parallel Right') {
+        if (typeof repeatSize === 'number') {
+            // Uniform scaling for rotated orientation
+            verandaRoofTexture.map!.repeat.set(repeatSize / panelLayoutWidth, repeatSize / panelLayoutLength);
+            verandaRoofTexture.normalMap!.repeat.set(repeatSize / panelLayoutWidth, repeatSize / panelLayoutLength);
+        } else if (repeatSize && typeof repeatSize === 'object') {
+            // Object-based repeats for rotated orientation
+            verandaRoofTexture.map!.repeat.set(repeatSize.length / panelLayoutWidth, repeatSize.width / panelLayoutLength);
+            verandaRoofTexture.normalMap!.repeat.set(repeatSize.length / panelLayoutWidth, repeatSize.width / panelLayoutLength);
+        }
+    } else {
+        // Normal orientation texture repeat
+        if (typeof repeatSize === 'number') {
+            verandaRoofTexture.map!.repeat.set(length / repeatSize, width / repeatSize);
+            verandaRoofTexture.normalMap!.repeat.set(length / repeatSize, width / repeatSize);
+        } else if (repeatSize && typeof repeatSize === 'object') {
+            verandaRoofTexture.map!.repeat.set(length / repeatSize.length, width / repeatSize.width);
+            verandaRoofTexture.normalMap!.repeat.set(length / repeatSize.length, width / repeatSize.width);
+        }
+    }
+
+    // Convert color name to hex code if necessary
+    const roofColor = COLOR_MAP[designConfig.roofing.color as keyof typeof COLOR_MAP] || '#FFFFFF';
+
+    const isPolycarbonate =
+        designConfig.roofing.roofsheetType === 'Corrugated Polycarbonate' ||
+        designConfig.roofing.roofsheetType === 'Trimdek Polycarbonate';
+
+    // Create roof material with the loaded texture and mapped color
+    const verandaRoofMaterial = new THREE.MeshStandardMaterial({
+        map: verandaRoofTexture.map,
+        normalMap: verandaRoofTexture.normalMap,
+        color: new THREE.Color(roofColor),
+        side: THREE.DoubleSide,
+        roughness: 0.3,
+        metalness: 0.6,
+        transparent: isPolycarbonate,
+        opacity: isPolycarbonate ? 0.5 : 1,
+        emissive: new THREE.Color(0x000000),
+        emissiveIntensity: 0,
+    });
+
+    // Create a group to hold all roof panels
+    const roofGroup = new THREE.Group();
+
+    // Calculate the rise for the fall (slope) using panelLayoutLength
+    const pitchRadians = THREE.MathUtils.degToRad(pitchAngle);
+    const rise = panelLayoutLength * Math.tan(pitchRadians);
+
+    // Get skylight configuration
+    const skylitPanels = designConfig.roofing.skylitPanels || {};
+    const skylightWidth = getSkylightWidth(designConfig.roofing.roofsheetType);
+
+    // Create individual panels
+    for (let i = 0; i < numPanels; i++) {
+        // Calculate panel position and width based on sheet laying using panelLayoutWidth
+        let panelStartX: number;
+        let actualPanelWidth: number;
+
+        const laying = designConfig.roofing.laying || 'Auto';
+        const remainingWidth = panelLayoutWidth - (i * sheetWidthM);
+
+        if (laying === 'Right') {
+            // Start from right side, last panel on left gets cut
+            panelStartX = panelLayoutWidth / 2 - ((numPanels - i) * sheetWidthM);
+            actualPanelWidth = Math.min(sheetWidthM, remainingWidth);
+        } else if (laying === 'Left' || laying === 'Auto') {
+            // Start from left side, last panel on right gets cut
+            panelStartX = -panelLayoutWidth / 2 + (i * sheetWidthM);
+            actualPanelWidth = Math.min(sheetWidthM, remainingWidth);
+        } else if (laying === 'Offset') {
+            // Offset laying - alternate starting positions
+            const isEvenRow = Math.floor(i / 2) % 2 === 0;
+            if (isEvenRow) {
+                panelStartX = -panelLayoutWidth / 2 + (i * sheetWidthM);
+            } else {
+                panelStartX = -panelLayoutWidth / 2 + (i * sheetWidthM) + (sheetWidthM / 2);
+            }
+            actualPanelWidth = Math.min(sheetWidthM, remainingWidth);
+        } else {
+            // Default to left laying
+            panelStartX = -panelLayoutWidth / 2 + (i * sheetWidthM);
+            actualPanelWidth = Math.min(sheetWidthM, remainingWidth);
+        }
+
+        if (actualPanelWidth <= 0) break;
+
+        const isSkylit = skylitPanels[i];
+        const panelWidthMm = actualPanelWidth / MM_TO_M;
+
+        if (isSkylit && shouldSplitPanel(actualPanelWidth, skylightWidth)) {
+            // Split panel into left, skylight, and right sections using panelLayoutLength
+            const { leftPanel, rightPanel, skylight } = calculateSplitPanels(
+                actualPanelWidth,
+                skylightWidth,
+                panelLayoutLength,
+                roofThickness
+            );
+
+            // Create materials
+            const leftMaterial = verandaRoofMaterial.clone();
+            const rightMaterial = verandaRoofMaterial.clone();
+            const skylightMaterial = createSkylightMaterial(verandaRoofMaterial);
+
+            // Set emissive properties for non-skylight materials only
+            leftMaterial.emissive = new THREE.Color(0x000000);
+            leftMaterial.emissiveIntensity = 0;
+            rightMaterial.emissive = new THREE.Color(0x000000);
+            rightMaterial.emissiveIntensity = 0;
+
+            // Create meshes
+            const leftMesh = new THREE.Mesh(leftPanel, leftMaterial);
+            const rightMesh = new THREE.Mesh(rightPanel, rightMaterial);
+            const skylightMesh = new THREE.Mesh(skylight, skylightMaterial);
+
+            // Set panel properties
+            [leftMesh, rightMesh, skylightMesh].forEach(mesh => {
+                (mesh as any).isRoofPanel = true;
+                (mesh as any).panelIndex = i;
+                (mesh as any).totalPanels = numPanels;
+                (mesh as any).originalMaterial = verandaRoofMaterial.clone();
+                (mesh as any).isSkylight = mesh === skylightMesh;
+            });
+
+            // Position meshes
+            const leftWidth = leftPanel.parameters.width;
+            const skylightWidthM = skylight.parameters.width;
+
+            leftMesh.position.set(0, height + (roofThickness / 2), panelStartX + (leftWidth / 2));
+            skylightMesh.position.set(0, height + (roofThickness / 2), panelStartX + leftWidth + (skylightWidthM / 2));
+            rightMesh.position.set(0, height + (roofThickness / 2), panelStartX + leftWidth + skylightWidthM + (rightPanel.parameters.width / 2));
+
+            // Apply orientation and rotation with proper pitch handling
+            [leftMesh, rightMesh, skylightMesh].forEach(mesh => {
+                if (orientation === 'Parallel Left') {
+                    // Calculate rise for the panel
+                    const rise = panelLayoutLength * Math.tan(pitchRadians);
+                    // Apply pitch by rotating around Z-axis (sideways tilt)
+                    mesh.rotation.z = reverseFall ? -pitchRadians : pitchRadians;
+                    // Shift up by rise/2 so right edge stays fixed
+                    mesh.position.set(0, height - rise / 2, mesh.position.z);
+                } else if (orientation === 'Parallel Right') {
+                    // Calculate rise for the panel
+                    const rise = panelLayoutLength * Math.tan(pitchRadians);
+                    mesh.rotation.z = reverseFall ? pitchRadians : -pitchRadians;
+                    // Shift down by rise/2 so left edge stays fixed
+                    mesh.position.set(0, height - rise / 2, mesh.position.z);
+                } else {
+                    // Projection: Calculate height adjustment based on pitch and reverse fall
+                    const rise = panelLayoutLength * Math.tan(pitchRadians);
+                    let heightAdjustment = 0;
+
+                    if (reverseFall) {
+                        // Reverse fall: front edge goes up, so decrease height to keep back edge fixed
+                        heightAdjustment = -rise / 2;
+                    } else {
+                        // Normal fall: front edge goes down, so increase height to keep back edge fixed
+                        heightAdjustment = rise / 2;
+                    }
+
+                    mesh.rotation.z = reverseFall ? -pitchRadians : pitchRadians;
+                    mesh.position.set(-panelLayoutLength / 2 - wallThickness / 2, height + heightAdjustment, mesh.position.z);
+                }
+            });
+
+            // Add to group
+            roofGroup.add(leftMesh);
+            roofGroup.add(skylightMesh);
+            roofGroup.add(rightMesh);
+
+        } else {
+            // Create single panel using panelLayoutLength as depth and actualPanelWidth as width
+            const panelGeometry = new THREE.BoxGeometry(panelLayoutLength, roofThickness, actualPanelWidth, 10, 10, 10);
+            panelGeometry.computeVertexNormals();
+
+            // Create panel material
+            const panelMaterial = isSkylit ? createSkylightMaterial(verandaRoofMaterial) : verandaRoofMaterial.clone();
+
+            // Set emissive properties only for non-skylight materials
+            if (!isSkylit) {
+                panelMaterial.emissive = new THREE.Color(0x000000);
+                panelMaterial.emissiveIntensity = 0;
+            }
+
+            const panel = new THREE.Mesh(panelGeometry, panelMaterial);
+
+            // Store panel information for hover effects
+            (panel as any).isRoofPanel = true;
+            (panel as any).panelIndex = i;
+            (panel as any).totalPanels = numPanels;
+            (panel as any).originalMaterial = verandaRoofMaterial.clone();
+            (panel as any).panelWidth = actualPanelWidth;
+            (panel as any).isCutPanel = actualPanelWidth < sheetWidthM;
+            (panel as any).isSkylight = isSkylit;
+
+            // Position the panel
+            panel.position.y = height + (roofThickness / 2);
+            panel.position.z = panelStartX + (actualPanelWidth / 2);
+
+            // Apply orientation and rotation with proper pitch handling
+            if (orientation === 'Parallel Left') {
+                // Calculate rise for the panel
+                const rise = panelLayoutLength * Math.tan(pitchRadians);
+                // Apply pitch by rotating around Z-axis (sideways tilt)
+                panel.rotation.z = pitchRadians;
+                // Shift up by rise/2 so right edge stays fixed
+                panel.position.set(0, height - rise / 2, panel.position.z);
+            } else if (orientation === 'Parallel Right') {
+                // Calculate rise for the panel
+                const rise = panelLayoutLength * Math.tan(pitchRadians);
+                panel.rotation.z = pitchRadians;
+                // Shift down by rise/2 so left edge stays fixed
+                panel.position.set(0, height - rise / 2, panel.position.z);
+            } else {
+                // Projection: Calculate height adjustment based on pitch and reverse fall
+                const rise = panelLayoutLength * Math.tan(pitchRadians);
+                let heightAdjustment = 0;
+
+                if (reverseFall) {
+                    // Reverse fall: front edge goes up, so decrease height to keep back edge fixed
+                    heightAdjustment = rise / 2;
+                } else {
+                    // Normal fall: front edge goes down, so increase height to keep back edge fixed
+                    heightAdjustment = -rise / 2;
+                }
+
+                panel.rotation.z = reverseFall ? pitchRadians : -pitchRadians;
+                panel.position.set(0, height + heightAdjustment, panel.position.z);
+            }
+
+            // Add panel to group
+            roofGroup.add(panel);
+        }
+    }
+
+    // Apply roofGroup rotation for Parallel orientations at the end
+    if (orientation === 'Parallel Left') {
+        roofGroup.rotation.y = Math.PI / 2; // 90 degrees
+    } else if (orientation === 'Parallel Right') {
+        roofGroup.rotation.y = -Math.PI / 2; // -90 degrees
+    }
+
+    if (designConfig.layers?.roofSheet) {
+        scene.add(roofGroup);
+    }
+
+    return roofGroup;
+}
+
+// Function to handle hover effects on roof panels
+export const handleRoofPanelHover = (intersectedObject: THREE.Object3D, isHovering: boolean) => {
+    if ((intersectedObject as any).isRoofPanel) {
+        const panel = intersectedObject as THREE.Mesh;
+        const material = panel.material as THREE.MeshStandardMaterial;
+
+        if (isHovering) {
+            // Create glow effect
+            material.emissive = new THREE.Color(0x444444);
+            material.emissiveIntensity = 0.3;
+            material.needsUpdate = true;
+
+            const panelIndex = (panel as any).panelIndex + 1;
+            const totalPanels = (panel as any).totalPanels;
+            const panelWidth = (panel as any).panelWidth;
+            const isCutPanel = (panel as any).isCutPanel;
+            const isSkylight = (panel as any).isSkylight;
+
+            let panelInfo = `Panel ${panelIndex} of ${totalPanels}`;
+            if (isSkylight) {
+                panelInfo += ` (SKYLIGHT - 50% Transparent: ${(panelWidth * 1000).toFixed(0)}mm)`;
+            } else if (isCutPanel) {
+                panelInfo += ` (Cut panel: ${(panelWidth * 1000).toFixed(0)}mm)`;
+            } else {
+                panelInfo += ` (Full width: ${(panelWidth * 1000).toFixed(0)}mm)`;
+            }
+
+        } else {
+            // Remove glow effect
+            material.emissive = new THREE.Color(0x000000);
+            material.emissiveIntensity = 0;
+            material.needsUpdate = true;
+        }
+    }
+};
+

@@ -1,0 +1,7 @@
+<!-- Placeholder SVG texture - will be replaced with actual textures -->
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#e0e0e0"/>
+  <text x="256" y="256" font-family="Arial" font-size="24" text-anchor="middle" fill="#999">
+    Texture Placeholder
+  </text>
+</svg>

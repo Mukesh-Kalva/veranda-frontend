@@ -1,0 +1,282 @@
+﻿import React, { useState } from 'react';
+import * as THREE from 'three';
+import { DesignConfig, MeasurementLine } from './Types';
+
+interface MeasurementsProps {
+    scene: THREE.Scene;
+    designConfig: DesignConfig;
+    canvasOffsetX: number;
+    canvasOffsetY: number;
+    scale: number;
+    measurementLines: MeasurementLine[];
+    setMeasurementLines: React.Dispatch<React.SetStateAction<MeasurementLine[]>>;
+    showLabels: boolean;
+}
+
+export const Measurements: React.FC<MeasurementsProps> = ({
+    scene,
+    designConfig,
+    canvasOffsetX,
+    canvasOffsetY,
+    scale,
+    measurementLines,
+    setMeasurementLines,
+    showLabels,
+}) => {
+    const [activeMeasurement, setActiveMeasurement] = useState<string | null>(null);
+    const [isAddingMeasurement, setIsAddingMeasurement] = useState(false);
+    const [measurementType, setMeasurementType] = useState<'linear' | 'angular' | 'area'>('linear');
+    const [measurementPoints, setMeasurementPoints] = useState<THREE.Vector2[]>([]);
+
+    // Draw a measurement line in the scene
+    const drawMeasurementLine = (
+        id: string,
+        startX: number,
+        startY: number,
+        endX: number,
+        endY: number,
+        label: string,
+        color: string = '#000000',
+    ) => {
+        // Create line geometry
+        const points = [new THREE.Vector3(startX, startY, 0.5), new THREE.Vector3(endX, endY, 0.5)];
+        const geometry = new THREE.BufferGeometry().setFromPoints(points);
+        const material = new THREE.LineBasicMaterial({ color: color, linewidth: 2 });
+        const line = new THREE.Line(geometry, material);
+        line.userData = { id, type: 'measurement' };
+        scene.add(line);
+
+        // Add ticks at ends
+        const tickSize = 10;
+        const direction = new THREE.Vector2(endX - startX, endY - startY).normalize();
+        const perpendicular = new THREE.Vector2(-direction.y, direction.x);
+
+        // Start tick
+        const startTickPoints = [
+            new THREE.Vector3(startX + perpendicular.x * tickSize, startY + perpendicular.y * tickSize, 0.5),
+            new THREE.Vector3(startX - perpendicular.x * tickSize, startY - perpendicular.y * tickSize, 0.5),
+        ];
+        const startTickGeometry = new THREE.BufferGeometry().setFromPoints(startTickPoints);
+        const startTick = new THREE.Line(startTickGeometry, material);
+        scene.add(startTick);
+
+        // End tick
+        const endTickPoints = [
+            new THREE.Vector3(endX + perpendicular.x * tickSize, endY + perpendicular.y * tickSize, 0.5),
+            new THREE.Vector3(endX - perpendicular.x * tickSize, endY - perpendicular.y * tickSize, 0.5),
+        ];
+        const endTickGeometry = new THREE.BufferGeometry().setFromPoints(endTickPoints);
+        const endTick = new THREE.Line(endTickGeometry, material);
+        scene.add(endTick);
+
+        return { line, startTick, endTick };
+    };
+
+    // Calculate distance between two points
+    const calculateDistance = (x1: number, y1: number, x2: number, y2: number): number => {
+        return Math.sqrt(Math.pow(x2 - x1, 2) + Math.pow(y2 - y1, 2));
+    };
+
+    // Convert pixel distance to real-world distance in mm
+    const pixelsToMillimeters = (pixels: number): number => {
+        return Math.round((pixels / scale) * 1000);
+    };
+
+    // Start adding a new measurement
+    const startNewMeasurement = (type: 'linear' | 'angular' | 'area') => {
+        setIsAddingMeasurement(true);
+        setMeasurementType(type);
+        setMeasurementPoints([]);
+    };
+
+    // Add a point to the current measurement
+    const addMeasurementPoint = (x: number, y: number) => {
+        if (!isAddingMeasurement) return;
+
+        const newPoints = [...measurementPoints, new THREE.Vector2(x, y)];
+        setMeasurementPoints(newPoints);
+
+        // For linear measurement, we need only 2 points
+        if (measurementType === 'linear' && newPoints.length === 2) {
+            finishMeasurement();
+        }
+        // For angular measurement, we need 3 points
+        else if (measurementType === 'angular' && newPoints.length === 3) {
+            finishMeasurement();
+        }
+        // For area measurement, we need at least 3 points
+        else if (measurementType === 'area' && newPoints.length >= 3) {
+            // Keep collecting points until user finishes
+        }
+    };
+
+    // Complete the current measurement
+    const finishMeasurement = () => {
+        if (!isAddingMeasurement || measurementPoints.length < 2) return;
+
+        if (measurementType === 'linear') {
+            const start = measurementPoints[0];
+            const end = measurementPoints[1];
+            const distance = calculateDistance(start.x, start.y, end.x, end.y);
+            const distanceInMm = pixelsToMillimeters(distance);
+
+            const newMeasurement: MeasurementLine = {
+                id: `measurement-${Date.now()}`,
+                x: start.x,
+                y: start.y,
+                width: end.x - start.x,
+                height: end.y - start.y,
+                label: `${distanceInMm}mm`,
+                isDragging: false,
+            };
+
+            setMeasurementLines([...measurementLines, newMeasurement]);
+            drawMeasurementLine(newMeasurement.id, start.x, start.y, end.x, end.y, newMeasurement.label);
+        } else if (measurementType === 'angular') {
+            // Calculate angle between three points
+            const p1 = measurementPoints[0];
+            const p2 = measurementPoints[1]; // Vertex
+            const p3 = measurementPoints[2];
+
+            const v1 = new THREE.Vector2().subVectors(p1, p2);
+            const v2 = new THREE.Vector2().subVectors(p3, p2);
+
+            const angle = v1.angle() - v2.angle();
+            const degrees = THREE.MathUtils.radToDeg(angle);
+            const formattedAngle = Math.abs(Math.round(degrees));
+
+            // Create angular measurement visualization
+            // (This would be more complex in a real implementation)
+            const newMeasurement: MeasurementLine = {
+                id: `angle-${Date.now()}`,
+                x: p2.x,
+                y: p2.y,
+                width: 0,
+                height: 0,
+                label: `${formattedAngle}°`,
+                isDragging: false,
+            };
+
+            setMeasurementLines([...measurementLines, newMeasurement]);
+        } else if (measurementType === 'area') {
+            // Calculate area of polygon
+            let area = 0;
+            for (let i = 0; i < measurementPoints.length; i++) {
+                const j = (i + 1) % measurementPoints.length;
+                area += measurementPoints[i].x * measurementPoints[j].y;
+                area -= measurementPoints[j].x * measurementPoints[i].y;
+            }
+            area = Math.abs(area) / 2;
+
+            // Convert to real-world area (mm²)
+            const areaInMm2 = pixelsToMillimeters(area) * pixelsToMillimeters(1);
+
+            // Create area visualization
+            // (This would be more complex in a real implementation)
+            const centroid = new THREE.Vector2(0, 0);
+            for (const point of measurementPoints) {
+                centroid.add(point);
+            }
+            centroid.divideScalar(measurementPoints.length);
+
+            const newMeasurement: MeasurementLine = {
+                id: `area-${Date.now()}`,
+                x: centroid.x,
+                y: centroid.y,
+                width: 0,
+                height: 0,
+                label: `${(areaInMm2 / 1000000).toFixed(2)}m²`,
+                isDragging: false,
+            };
+
+            setMeasurementLines([...measurementLines, newMeasurement]);
+        }
+
+        // Reset state
+        setIsAddingMeasurement(false);
+        setMeasurementPoints([]);
+    };
+
+    // Cancel the current measurement
+    const cancelMeasurement = () => {
+        setIsAddingMeasurement(false);
+        setMeasurementPoints([]);
+    };
+
+    // Delete a measurement
+    const deleteMeasurement = (id: string) => {
+        setMeasurementLines(measurementLines.filter((m) => m.id !== id));
+
+        // Remove measurement lines from scene
+        const objectsToRemove = scene.children.filter((child) => child.userData?.id === id && child.userData?.type === 'measurement');
+        objectsToRemove.forEach((obj) => scene.remove(obj));
+    };
+
+    return (
+        <div className="measurements">
+            {/* Measurement tools */}
+            <div className="absolute top-4 right-4 flex flex-col space-y-2 rounded-md bg-white p-2 shadow-md">
+                <button
+                    className={`rounded px-3 py-1 ${!isAddingMeasurement ? 'bg-blue-500 text-white' : 'bg-gray-300'}`}
+                    onClick={() => startNewMeasurement('linear')}
+                    disabled={isAddingMeasurement}
+                >
+                    Linear
+                </button>
+                <button
+                    className={`rounded px-3 py-1 ${!isAddingMeasurement ? 'bg-blue-500 text-white' : 'bg-gray-300'}`}
+                    onClick={() => startNewMeasurement('angular')}
+                    disabled={isAddingMeasurement}
+                >
+                    Angular
+                </button>
+                <button
+                    className={`rounded px-3 py-1 ${!isAddingMeasurement ? 'bg-blue-500 text-white' : 'bg-gray-300'}`}
+                    onClick={() => startNewMeasurement('area')}
+                    disabled={isAddingMeasurement}
+                >
+                    Area
+                </button>
+
+                {isAddingMeasurement && (
+                    <button className="rounded bg-red-500 px-3 py-1 text-white" onClick={cancelMeasurement}>
+                        Cancel
+                    </button>
+                )}
+
+                {measurementType === 'area' && isAddingMeasurement && measurementPoints.length >= 3 && (
+                    <button className="rounded bg-green-500 px-3 py-1 text-white" onClick={finishMeasurement}>
+                        Complete
+                    </button>
+                )}
+            </div>
+
+            {/* Measurement instructions */}
+            {isAddingMeasurement && (
+                <div className="absolute bottom-4 left-4 rounded-md bg-white p-2 shadow-md">
+                    {measurementType === 'linear' && <p>Click to set start and end points for linear measurement</p>}
+                    {measurementType === 'angular' && <p>Click to set three points: first arm, vertex, second arm</p>}
+                    {measurementType === 'area' && <p>Click to set points of polygon, then click "Complete" when finished</p>}
+                    <p className="text-xs text-gray-500">Points set: {measurementPoints.length}</p>
+                </div>
+            )}
+
+            {/* Measurement points preview */}
+            {isAddingMeasurement &&
+                measurementPoints.map((point, index) => (
+                    <div
+                        key={index}
+                        className="absolute h-3 w-3 rounded-full border-2 border-white bg-blue-500"
+                        style={{
+                            left: point.x,
+                            top: point.y,
+                            transform: 'translate(-50%, -50%)',
+                            zIndex: 100,
+                        }}
+                    />
+                ))}
+        </div>
+    );
+};
+
+export default Measurements;

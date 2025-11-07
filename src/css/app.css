@@ -1,0 +1,408 @@
+@import 'tailwindcss';
+
+@plugin 'tailwindcss-animate';
+
+@source '../views';
+@source '../../vendor/laravel/framework/src/Illuminate/Pagination/resources/views/*.blade.php';
+
+@custom-variant dark (&:is(.dark *));
+
+@theme {
+    --font-sans:
+        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji', 'Segoe UI Symbol', 'Noto Color Emoji';
+
+    --radius-lg: var(--radius);
+    --radius-md: calc(var(--radius) - 2px);
+    --radius-sm: calc(var(--radius) - 4px);
+
+    --color-background: var(--background);
+    --color-foreground: var(--foreground);
+
+    --color-card: var(--card);
+    --color-card-foreground: var(--card-foreground);
+
+    --color-popover: var(--popover);
+    --color-popover-foreground: var(--popover-foreground);
+
+    --color-primary: var(--primary);
+    --color-primary-foreground: var(--primary-foreground);
+
+    --color-secondary: var(--secondary);
+    --color-secondary-foreground: var(--secondary-foreground);
+
+    --color-muted: var(--muted);
+    --color-muted-foreground: var(--muted-foreground);
+
+    --color-accent: var(--accent);
+    --color-accent-foreground: var(--accent-foreground);
+
+    --color-destructive: var(--destructive);
+    --color-destructive-foreground: var(--destructive-foreground);
+
+    --color-border: var(--border);
+    --color-input: var(--input);
+    --color-ring: var(--ring);
+
+    --color-chart-1: var(--chart-1);
+    --color-chart-2: var(--chart-2);
+    --color-chart-3: var(--chart-3);
+    --color-chart-4: var(--chart-4);
+    --color-chart-5: var(--chart-5);
+
+    --color-sidebar: var(--sidebar);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-ring: var(--sidebar-ring);
+}
+
+/*
+  The default border color has changed to `currentColor` in Tailwind CSS v4,
+  so we've added these compatibility styles to make sure everything still
+  looks the same as it did with Tailwind CSS v3.
+
+  If we ever want to remove these styles, we need to add an explicit border
+  color utility to any element that depends on these defaults.
+*/
+@layer base {
+    *,
+    ::after,
+    ::before,
+    ::backdrop,
+    ::file-selector-button {
+        border-color: var(--color-gray-200, currentColor);
+    }
+}
+
+/* Fix dropdown menu z-index and positioning */
+@layer components {
+    [data-slot="dropdown-menu-content"] {
+        z-index: 9999 !important;
+        position: fixed !important;
+    }
+    
+    [data-slot="dropdown-menu-portal"] {
+        z-index: 9999 !important;
+    }
+    
+    /* Ensure user dropdown positions correctly */
+    [data-sidebar="menu"] [data-slot="dropdown-menu-content"] {
+        position: fixed !important;
+        z-index: 9999 !important;
+    }
+    
+    /* Fix for sidebar user menu positioning */
+    [data-sidebar="sidebar"] [data-slot="dropdown-menu-content"] {
+        transform: none !important;
+    }
+    
+    /* User dropdown menu specific styles - Improved centering and design */
+    .user-dropdown-menu {
+        position: absolute !important;
+        z-index: 9999 !important;
+        max-height: 300px !important;
+        transform: none !important;
+        border-radius: 12px !important;
+        box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.1), 0 10px 10px -5px rgba(0, 0, 0, 0.04) !important;
+        border: 1px solid hsl(var(--border)) !important;
+        background: hsl(var(--background)) !important;
+        backdrop-filter: blur(10px) !important;
+    }
+    
+    /* Force positioning relative to trigger */
+    .user-dropdown-menu[data-slot="dropdown-menu-content"] {
+        position: absolute !important;
+        z-index: 9999 !important;
+        transform: none !important;
+        margin-top: 0 !important;
+    }
+    
+    /* Ensure dropdown content is visible and centered */
+    .user-dropdown-menu[data-side="top"] {
+        margin-bottom: 8px !important;
+        transform: translateY(-100%) !important;
+        left: 50% !important;
+        transform: translateX(-50%) translateY(-100%) !important;
+    }
+    
+    .user-dropdown-menu[data-side="right"] {
+        margin-left: 8px !important;
+        top: 50% !important;
+        transform: translateY(-50%) !important;
+    }
+    
+    /* Center the dropdown when sidebar is collapsed */
+    .user-dropdown-menu[data-align="start"] {
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+    }
+    
+    /* Mobile centering */
+    .user-dropdown-menu[data-align="center"] {
+        left: 50% !important;
+        transform: translateX(-50%) !important;
+    }
+    
+    /* User menu content styling */
+    .user-menu-content {
+        padding: 8px 0 !important;
+        min-width: 240px !important;
+    }
+    
+    /* User info section styling */
+    .user-menu-header {
+        padding: 12px 16px !important;
+        border-bottom: 1px solid hsl(var(--border)) !important;
+        background: hsl(var(--muted) / 0.3) !important;
+        border-radius: 12px 12px 0 0 !important;
+    }
+    
+    /* Menu items styling */
+    .user-menu-item {
+        padding: 10px 16px !important;
+        margin: 2px 8px !important;
+        border-radius: 8px !important;
+        transition: all 0.2s ease !important;
+        display: flex !important;
+        align-items: center !important;
+        gap: 12px !important;
+        font-size: 14px !important;
+        font-weight: 500 !important;
+    }
+    
+    .user-menu-item:hover {
+        background: hsl(var(--accent)) !important;
+        color: hsl(var(--accent-foreground)) !important;
+    }
+    
+    /* Logout button special styling */
+    .user-menu-logout {
+        color: hsl(var(--destructive)) !important;
+        border-top: 1px solid hsl(var(--border)) !important;
+        margin-top: 8px !important;
+        padding-top: 12px !important;
+    }
+    
+    .user-menu-logout:hover {
+        background: hsl(var(--destructive) / 0.1) !important;
+        color: hsl(var(--destructive)) !important;
+    }
+}
+
+:root {
+    --background: oklch(1 0 0);
+    --foreground: oklch(0.145 0 0);
+    --card: oklch(1 0 0);
+    --card-foreground: oklch(0.145 0 0);
+    --popover: oklch(1 0 0);
+    --popover-foreground: oklch(0.145 0 0);
+    --primary: oklch(0.205 0 0);
+    --primary-foreground: oklch(0.985 0 0);
+    --secondary: oklch(0.97 0 0);
+    --secondary-foreground: oklch(0.205 0 0);
+    --muted: oklch(0.97 0 0);
+    --muted-foreground: oklch(0.556 0 0);
+    --accent: oklch(0.97 0 0);
+    --accent-foreground: oklch(0.205 0 0);
+    --destructive: oklch(0.577 0.245 27.325);
+    --destructive-foreground: oklch(0.577 0.245 27.325);
+    --border: oklch(0.922 0 0);
+    --input: oklch(0.922 0 0);
+    --ring: oklch(0.87 0 0);
+    --chart-1: oklch(0.646 0.222 41.116);
+    --chart-2: oklch(0.6 0.118 184.704);
+    --chart-3: oklch(0.398 0.07 227.392);
+    --chart-4: oklch(0.828 0.189 84.429);
+    --chart-5: oklch(0.769 0.188 70.08);
+    --radius: 0.625rem;
+    --sidebar: oklch(0.985 0 0);
+    --sidebar-foreground: oklch(0.145 0 0);
+    --sidebar-primary: oklch(0.205 0 0);
+    --sidebar-primary-foreground: oklch(0.985 0 0);
+    --sidebar-accent: oklch(0.97 0 0);
+    --sidebar-accent-foreground: oklch(0.205 0 0);
+    --sidebar-border: oklch(0.922 0 0);
+    --sidebar-ring: oklch(0.87 0 0);
+}
+
+.dark {
+    /* Main background - Deep black */
+    --background: #0a0a0a;
+    --foreground: #ffffff;
+    
+    /* Card backgrounds - Dark bluish-grey */
+    --card: #1a1a2e;
+    --card-foreground: #ffffff;
+    
+    /* Popover - Dark bluish-grey */
+    --popover: #1a1a2e;
+    --popover-foreground: #ffffff;
+    
+    /* Primary colors - Blue accent */
+    --primary: #3b82f6;
+    --primary-foreground: #ffffff;
+    
+    /* Secondary colors - Medium grey */
+    --secondary: #374151;
+    --secondary-foreground: #ffffff;
+    
+    /* Muted colors - Dark grey */
+    --muted: #1f2937;
+    --muted-foreground: #9ca3af;
+    
+    /* Accent colors - Light bluish-grey */
+    --accent: #2d3748;
+    --accent-foreground: #ffffff;
+    
+    /* Destructive colors - Red */
+    --destructive: #dc2626;
+    --destructive-foreground: #ffffff;
+    
+    /* Border and input colors - Medium grey */
+    --border: #374151;
+    --input: #374151;
+    --ring: #3b82f6;
+    
+    /* Chart colors - Various shades */
+    --chart-1: #3b82f6;
+    --chart-2: #10b981;
+    --chart-3: #f59e0b;
+    --chart-4: #ef4444;
+    --chart-5: #8b5cf6;
+    
+    /* Sidebar colors - Dark bluish-grey */
+    --sidebar: #16213e;
+    --sidebar-foreground: #ffffff;
+    --sidebar-primary: #3b82f6;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #2d3748;
+    --sidebar-accent-foreground: #ffffff;
+    --sidebar-border: #374151;
+    --sidebar-ring: #3b82f6;
+}
+
+@layer base {
+    * {
+        @apply border-border;
+    }
+
+    body {
+        @apply bg-background text-foreground;
+    }
+}
+
+/* Custom Gantt Chart Styles */
+.gantt .gantt-feature-item-card {
+    background-color: #f3f4f6;
+    border: 1px solid #e5e7eb;
+}
+
+/* Email Trash Styling - Improved contrast for dark mode */
+.email-trash-item {
+    background-color: hsl(var(--muted) / 0.3) !important;
+    border-left: 4px solid hsl(var(--destructive)) !important;
+    opacity: 0.95 !important;
+}
+
+.email-trash-item:hover {
+    background-color: hsl(var(--muted) / 0.5) !important;
+}
+
+.email-trash-item .email-sender {
+    color: hsl(var(--foreground)) !important;
+}
+
+.email-trash-item .email-date {
+    color: hsl(var(--foreground) / 0.8) !important;
+}
+
+.email-trash-item .email-email {
+    color: hsl(var(--foreground) / 0.7) !important;
+}
+
+.email-trash-item .email-subject {
+    color: hsl(var(--foreground)) !important;
+}
+
+.email-trash-item .email-preview {
+    color: hsl(var(--foreground) / 0.8) !important;
+}
+
+.email-trash-item .email-labels span {
+    background-color: hsl(var(--muted)) !important;
+    color: hsl(var(--foreground)) !important;
+    border: 1px solid hsl(var(--border)) !important;
+}
+
+.email-trash-item .trash-badge {
+    background-color: hsl(var(--destructive) / 0.2) !important;
+    color: hsl(var(--destructive)) !important;
+    border: 1px solid hsl(var(--destructive) / 0.3) !important;
+}
+
+/* Additional dark mode improvements for email trash */
+.dark .email-trash-item {
+    background-color: hsl(220 13% 18% / 0.8) !important;
+    border-left-color: hsl(0 84% 60%) !important;
+}
+
+.dark .email-trash-item:hover {
+    background-color: hsl(220 13% 18% / 0.9) !important;
+}
+
+.dark .email-trash-item .email-sender {
+    color: hsl(0 0% 100%) !important;
+    font-weight: 600 !important;
+}
+
+.dark .email-trash-item .email-date {
+    color: hsl(0 0% 90%) !important;
+}
+
+.dark .email-trash-item .email-email {
+    color: hsl(0 0% 85%) !important;
+}
+
+.dark .email-trash-item .email-subject {
+    color: hsl(0 0% 100%) !important;
+    font-weight: 600 !important;
+}
+
+.dark .email-trash-item .email-preview {
+    color: hsl(0 0% 90%) !important;
+}
+
+.dark .email-trash-item .email-labels span {
+    background-color: hsl(220 13% 25%) !important;
+    color: hsl(0 0% 100%) !important;
+    border-color: hsl(220 13% 35%) !important;
+}
+
+.dark .email-trash-item .trash-badge {
+    background-color: hsl(0 84% 60% / 0.2) !important;
+    color: hsl(0 84% 60%) !important;
+    border-color: hsl(0 84% 60% / 0.4) !important;
+}
+
+.gantt-feature-item-completed .gantt-feature-item-card {
+    background-color: rgba(16, 185, 129, 0.15);
+    border-color: rgba(16, 185, 129, 0.3);
+}
+
+.gantt-feature-item-progress .gantt-feature-item-card {
+    background-color: rgba(59, 130, 246, 0.15);
+    border-color: rgba(59, 130, 246, 0.3);
+}
+
+.gantt-feature-item-started .gantt-feature-item-card {
+    background-color: rgba(245, 158, 11, 0.15);
+    border-color: rgba(245, 158, 11, 0.3);
+}
+
+.gantt-feature-item-planning .gantt-feature-item-card {
+    background-color: rgba(156, 163, 175, 0.15);
+    border-color: rgba(156, 163, 175, 0.3);
+}
